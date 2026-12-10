@@ -1,13 +1,16 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { companies, contacts, members, users } from '../../db/schema';
+import { companies, contacts, deals, members, users } from '../../db/schema';
 import type { DatabaseService } from '../../db/database.service';
 import { Errors } from '../../common/errors';
 import { scopeCondition } from '../../common/scope';
 
-export type ClientTable = typeof companies | typeof contacts;
-export type ClientKind = 'company' | 'contact';
-export const tableOf = (k: ClientKind): ClientTable => (k === 'company' ? companies : contacts);
-const notFound = (k: ClientKind) => Errors.notFound(k === 'company' ? 'company_not_found' : 'contact_not_found');
+/** Record types with an owner, soft deletion and scoped permissions. */
+export type ClientKind = 'company' | 'contact' | 'deal';
+type RecordTable = typeof companies | typeof contacts | typeof deals;
+export const tableOf = (k: ClientKind): RecordTable => (k === 'company' ? companies : k === 'contact' ? contacts : deals);
+/** Permission family of a record type: crm.client.* or crm.deal.*. */
+const perm = (k: ClientKind, action: 'read' | 'update' | 'delete') => `crm.${k === 'deal' ? 'deal' : 'client'}.${action}`;
+const notFound = (k: ClientKind) => Errors.notFound(`${k}_not_found`);
 
 /** Escapes LIKE wildcards in user input. */
 export const likePattern = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
@@ -19,8 +22,8 @@ export const likePattern = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g,
  */
 export async function requireClient(db: DatabaseService, kind: ClientKind, id: string, action: 'read' | 'update' | 'delete' = 'read') {
   const t = tableOf(kind);
-  const [row] = await db.tx.select({ id: t.id, ownerId: t.ownerId, customFields: t.customFields }).from(t)
-    .where(and(eq(t.id, id), isNull(t.deletedAt), scopeCondition('crm.client.read', t.ownerId)));
+  const [row] = await db.tx.select({ id: t.id, ownerId: t.ownerId }).from(t)
+    .where(and(eq(t.id, id), isNull(t.deletedAt), scopeCondition(perm(kind, 'read'), t.ownerId)));
   if (!row) throw notFound(kind);
   if (action !== 'read' && !(await can(db, kind, id, action))) throw Errors.forbidden('permission_denied');
   return row;
@@ -28,13 +31,13 @@ export async function requireClient(db: DatabaseService, kind: ClientKind, id: s
 
 export async function isVisible(db: DatabaseService, kind: ClientKind, id: string) {
   const t = tableOf(kind);
-  const [row] = await db.tx.select({ id: t.id }).from(t).where(and(eq(t.id, id), isNull(t.deletedAt), scopeCondition('crm.client.read', t.ownerId)));
+  const [row] = await db.tx.select({ id: t.id }).from(t).where(and(eq(t.id, id), isNull(t.deletedAt), scopeCondition(perm(kind, 'read'), t.ownerId)));
   return !!row;
 }
 
 export async function can(db: DatabaseService, kind: ClientKind, id: string, action: 'update' | 'delete') {
   const t = tableOf(kind);
-  const [ok] = await db.tx.select({ id: t.id }).from(t).where(and(eq(t.id, id), scopeCondition(`crm.client.${action}`, t.ownerId)));
+  const [ok] = await db.tx.select({ id: t.id }).from(t).where(and(eq(t.id, id), scopeCondition(perm(kind, action), t.ownerId)));
   return !!ok;
 }
 
@@ -43,7 +46,7 @@ export async function allowedIds(db: DatabaseService, kind: ClientKind, ids: str
   if (!ids.length) return new Set<string>();
   const t = tableOf(kind);
   const rows = await db.tx.select({ id: t.id }).from(t)
-    .where(and(inArray(t.id, ids), scopeCondition(`crm.client.${action}`, t.ownerId)));
+    .where(and(inArray(t.id, ids), scopeCondition(perm(kind, action), t.ownerId)));
   return new Set(rows.map((r) => r.id));
 }
 

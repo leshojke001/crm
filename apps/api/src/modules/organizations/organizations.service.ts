@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { SYSTEM_ROLES, type createOrganizationSchema, type updateOrganizationSchema } from '@crm/shared';
 import { DatabaseService } from '../../db/database.service';
@@ -40,6 +40,7 @@ export class OrganizationsService {
         tenantId, roleId: employee!.id, permissionCode, scope: SYSTEM_ROLES.employee.scopes[permissionCode] ?? 'all',
       })),
     );
+    await tx.execute(sql`SELECT app.seed_default_pipeline(${tenantId}::uuid, ${input.defaultLocale})`);
     const [owner] = await tx.insert(members)
       .values({ tenantId, userId, status: 'active', isOwner: true, joinedAt: new Date() })
       .returning({ id: members.id });

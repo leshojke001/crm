@@ -15,7 +15,7 @@ import { useForm } from '@/lib/use-form';
 const ICONS: Record<string, typeof Phone> = { call: Phone, email: Mail, meeting: Users, message: MessageSquare, visit: MapPin };
 
 /** Notes and interaction history of one company or contact. */
-export function Timeline({ refKey, id, canWrite }: { refKey: 'companyId' | 'contactId'; id: string; canWrite: boolean }) {
+export function Timeline({ refKey, id, canWrite }: { refKey: 'companyId' | 'contactId' | 'dealId'; id: string; canWrite: boolean }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const key = ['timeline', refKey, id];
@@ -82,7 +82,7 @@ function localNow() {
   return d.toISOString().slice(0, 16);
 }
 
-function Composer({ refKey, id, onDone }: { refKey: 'companyId' | 'contactId'; id: string; onDone: () => Promise<void> }) {
+function Composer({ refKey, id, onDone }: { refKey: 'companyId' | 'contactId' | 'dealId'; id: string; onDone: () => Promise<void> }) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<'note' | 'activity'>('note');
   const [note, setNote] = useState('');

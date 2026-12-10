@@ -318,9 +318,10 @@ export const updateCustomFieldSchema = z
   .partial()
   .refine(nonEmpty, 'empty_update');
 
-/** A note or activity belongs to exactly one record (more record types join in later stages). */
-const recordRef = { companyId: uuidSchema.optional(), contactId: uuidSchema.optional() };
-const oneRecord = (v: { companyId?: string; contactId?: string }) => (v.companyId ? 1 : 0) + (v.contactId ? 1 : 0) === 1;
+/** A note or activity belongs to exactly one record: a company, a contact or a deal. */
+const recordRef = { companyId: uuidSchema.optional(), contactId: uuidSchema.optional(), dealId: uuidSchema.optional() };
+const oneRecord = (v: { companyId?: string; contactId?: string; dealId?: string }) =>
+  (v.companyId ? 1 : 0) + (v.contactId ? 1 : 0) + (v.dealId ? 1 : 0) === 1;
 
 export const createNoteSchema = z
   .object({ ...recordRef, body: z.string().trim().min(1).max(10_000), isPinned: z.boolean().default(false) })
@@ -346,3 +347,112 @@ export const createActivitySchema = z
 export const timelineQuerySchema = z
   .object({ ...recordRef, limit: z.coerce.number().int().min(1).max(100).default(50), before: z.iso.datetime({ offset: true }).optional() })
   .refine(oneRecord, 'one_record_required');
+
+// ---------------------------------------------------------------------------
+// Sales: pipelines, stages, deals
+// ---------------------------------------------------------------------------
+export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
+export const STAGE_COLORS = TAG_COLORS;
+const moneySchema = z
+  .union([z.number(), z.string()])
+  .transform((v) => (typeof v === 'number' ? v : /^\d+([.,]\d{1,4})?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN))
+  .refine((v) => Number.isFinite(v) && v >= 0 && v < 1e15, 'amount_invalid');
+
+export const stageInputSchema = z.object({
+  id: uuidSchema.optional(),
+  name: z.string().trim().min(1).max(60),
+  kind: z.enum(STAGE_KINDS).default('open'),
+  probability: z.number().int().min(0).max(100).nullable().optional(),
+  color: z.enum(STAGE_COLORS).default('slate'),
+});
+/** Stages are sent as an ordered list: their position is their order. Exactly one won and one lost stage. */
+const stageList = z
+  .array(stageInputSchema)
+  .min(3)
+  .max(20)
+  .refine((l) => l.filter((x) => x.kind === 'won').length === 1 && l.filter((x) => x.kind === 'lost').length === 1, 'stages_won_lost_required')
+  .refine((l) => l.some((x) => x.kind === 'open'), 'stages_open_required')
+  .refine((l) => new Set(l.map((x) => x.name.toLowerCase())).size === l.length, 'stage_name_duplicate');
+
+export const createPipelineSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  currency: currencySchema.nullable().optional(),
+  isDefault: z.boolean().default(false),
+  stages: stageList,
+});
+export const updatePipelineSchema = updateOf(createPipelineSchema).refine(nonEmpty, 'empty_update');
+
+export const createDealSchema = z.object({
+  title: z.string().trim().min(2).max(200),
+  pipelineId: uuidSchema.optional(),
+  stageId: uuidSchema.optional(),
+  companyId: uuidSchema.nullable().optional(),
+  contactId: uuidSchema.nullable().optional(),
+  amount: moneySchema.nullable().optional(),
+  currency: currencySchema.optional(),
+  expectedCloseDate: z.iso.date().nullable().optional(),
+  source: optText(120),
+  description: optText(5000),
+  ownerId: uuidSchema.nullable().optional(),
+  tagIds: z.array(uuidSchema).max(30).optional(),
+});
+export const updateDealSchema = updateOf(createDealSchema.omit({ pipelineId: true, stageId: true })).refine(nonEmpty, 'empty_update');
+
+/** Moving a deal to another stage (also to another pipeline). A lost deal needs a reason. */
+export const moveDealSchema = z.object({
+  stageId: uuidSchema,
+  lostReason: optText(500),
+});
+
+export const dealListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  pipelineId: uuidSchema.optional(),
+  stageId: uuidSchema.optional(),
+  status: z.enum(['open', 'won', 'lost']).optional(),
+  ownerId: z.union([uuidSchema, z.literal('none')]).optional(),
+  companyId: uuidSchema.optional(),
+  contactId: uuidSchema.optional(),
+  tagId: uuidSchema.optional(),
+  sort: z.enum(['created', '-created', 'amount', '-amount', 'close', '-close', 'updated', '-updated']).default('-created'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+export const boardQuerySchema = z.object({
+  pipelineId: uuidSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  ownerId: z.union([uuidSchema, z.literal('none')]).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Tasks and reminders
+// ---------------------------------------------------------------------------
+export const TASK_STATUSES = ['open', 'done', 'canceled'] as const;
+const dateTime = z.iso.datetime({ offset: true });
+export const createTaskSchema = z
+  .object({
+    title: z.string().trim().min(1).max(300),
+    description: optText(5000),
+    priority: z.number().int().min(1).max(3).default(2),     // 1 high, 2 normal, 3 low
+    dueAt: dateTime.nullable().optional(),
+    remindAt: dateTime.nullable().optional(),
+    assigneeId: uuidSchema.nullable().optional(),
+    companyId: uuidSchema.nullable().optional(),
+    contactId: uuidSchema.nullable().optional(),
+    dealId: uuidSchema.nullable().optional(),
+  });
+export const updateTaskSchema = updateOf(createTaskSchema)
+  .extend({ status: z.enum(TASK_STATUSES).optional() })
+  .refine(nonEmpty, 'empty_update');
+
+export const taskListQuerySchema = z.object({
+  assigneeId: z.union([uuidSchema, z.literal('me'), z.literal('none')]).optional(),
+  createdBy: z.literal('me').optional(),
+  status: z.enum([...TASK_STATUSES, 'active']).default('active'),
+  due: z.enum(['overdue', 'today', 'week', 'none']).optional(),
+  companyId: uuidSchema.optional(),
+  contactId: uuidSchema.optional(),
+  dealId: uuidSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});

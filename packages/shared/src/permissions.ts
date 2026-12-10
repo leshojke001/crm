@@ -18,6 +18,15 @@ export const PERMISSIONS = {
   'crm.client.update': { module: 'crm', scoped: true },
   'crm.client.delete': { module: 'crm', scoped: true },
   'crm.settings.manage': { module: 'crm' },
+  'crm.deal.read': { module: 'sales', scoped: true },
+  'crm.deal.create': { module: 'sales' },
+  'crm.deal.update': { module: 'sales', scoped: true },
+  'crm.deal.delete': { module: 'sales', scoped: true },
+  'crm.pipeline.manage': { module: 'sales' },
+  'task.task.read': { module: 'tasks', scoped: true },
+  'task.task.create': { module: 'tasks' },
+  'task.task.update': { module: 'tasks', scoped: true },
+  'task.task.delete': { module: 'tasks', scoped: true },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -44,7 +53,8 @@ export function isPermissionCode(value: string): value is PermissionCode {
 export const SYSTEM_ROLES = {
   admin: { permissions: PERMISSION_CODES, scopes: {} as Partial<Record<PermissionCode, Scope>> },
   employee: {
-    permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update'] as PermissionCode[],
+    permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update',
+      'crm.deal.read', 'crm.deal.create', 'crm.deal.update', 'task.task.read', 'task.task.create', 'task.task.update'] as PermissionCode[],
     /** Employees work with all clients; narrower scopes (own / department / branch) are set per role when needed. */
     scopes: {} as Partial<Record<PermissionCode, Scope>>,
   },

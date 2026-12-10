@@ -9,8 +9,10 @@ import { currentMember } from '../../common/request-context';
 import { AuditService } from '../audit/audit.service';
 import { can, memberNames, requireClient, type ClientKind } from './access';
 
-interface Ref { companyId?: string; contactId?: string }
-const target = (r: Ref): [ClientKind, string] => (r.companyId ? ['company', r.companyId] : ['contact', r.contactId!]);
+interface Ref { companyId?: string | null; contactId?: string | null; dealId?: string | null }
+const target = (r: Ref): [ClientKind, string] =>
+  r.companyId ? ['company', r.companyId] : r.contactId ? ['contact', r.contactId] : ['deal', r.dealId!];
+const col = { company: 'companyId', contact: 'contactId', deal: 'dealId' } as const;
 
 /**
  * Notes and interaction history (calls, meetings, e-mails...) of clients.
@@ -27,8 +29,8 @@ export class TimelineService {
     await requireClient(this.db, kind, id);
     const tx = this.db.tx;
     const before = q.before ? new Date(q.before) : undefined;
-    const noteWhere: SQL = kind === 'company' ? eq(notes.companyId, id) : eq(notes.contactId, id);
-    const actWhere: SQL = kind === 'company' ? eq(activities.companyId, id) : eq(activities.contactId, id);
+    const noteWhere: SQL = eq(notes[col[kind]], id);
+    const actWhere: SQL = eq(activities[col[kind]], id);
     const [pinned, noteRows, actRows] = await Promise.all([
       before ? Promise.resolve([]) : tx.select().from(notes).where(and(noteWhere, eq(notes.isPinned, true))).orderBy(desc(notes.createdAt)),
       tx.select().from(notes).where(and(noteWhere, eq(notes.isPinned, false), before && lt(notes.createdAt, before))).orderBy(desc(notes.createdAt)).limit(q.limit),
@@ -94,8 +96,8 @@ export class TimelineService {
 
   async removeActivity(id: string) {
     const [a] = await this.db.tx.select().from(activities).where(eq(activities.id, id));
-    if (!a || !(a.companyId || a.contactId)) throw Errors.notFound('activity_not_found');
-    const ref = { companyId: a.companyId ?? undefined, contactId: a.contactId ?? undefined };
+    if (!a) throw Errors.notFound('activity_not_found');
+    const ref: Ref = a;
     await this.assertCanRemove(ref, a.memberId);
     await this.db.tx.delete(activities).where(eq(activities.id, id));
     const [kind, recordId] = target(ref);
@@ -105,7 +107,7 @@ export class TimelineService {
   private async note(id: string) {
     const [n] = await this.db.tx.select().from(notes).where(eq(notes.id, id));
     if (!n) throw Errors.notFound('note_not_found');
-    return { ...n, companyId: n.companyId ?? undefined, contactId: n.contactId ?? undefined };
+    return n;
   }
 
   private async assertCanRemove(ref: Ref, authorId: string | null) {

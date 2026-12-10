@@ -115,14 +115,14 @@ export class CompaniesService {
 
   async update(id: string, input: z.output<typeof updateCompanySchema>) {
     const tx = this.db.tx;
-    const current = await requireClient(this.db, 'company', id, 'update');
+    await requireClient(this.db, 'company', id, 'update');
     const [before] = await tx.select().from(companies).where(eq(companies.id, id));
     const { tagIds, customFields, ...data } = input;
     if (data.ownerId) await assertActiveMember(this.db, data.ownerId);
     if (data.branchId !== undefined) await this.assertBranch(data.branchId);
     if (data.taxId !== undefined) await this.assertTaxIdFree(data.taxId, id);
     const patch: Partial<typeof companies.$inferInsert> = { ...data };
-    if (customFields !== undefined) patch.customFields = await this.fields.apply('company', customFields, current.customFields);
+    if (customFields !== undefined) patch.customFields = await this.fields.apply('company', customFields, before!.customFields);
     const [after] = Object.keys(patch).length ? await tx.update(companies).set(patch).where(eq(companies.id, id)).returning() : [before];
     const changes: Record<string, unknown> = diff(before!, after!, AUDITED);
     if (customFields !== undefined) Object.assign(changes, diff({ customFields: before!.customFields }, { customFields: after!.customFields }, ['customFields']));

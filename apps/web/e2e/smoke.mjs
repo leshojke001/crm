@@ -142,7 +142,7 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await d.getByRole('button', { name: 'VIP' }).click();
   await d.getByRole('button', { name: 'Зберегти' }).click();
   await p.waitForSelector('h1:has-text("ТОВ Альфа Трейд")');
-  await p.getByRole('button', { name: 'Додати', exact: true }).click(); // new contact person from the company card
+  await p.locator('div.rounded-xl', { has: p.getByRole('heading', { name: 'Контактні особи' }) }).getByRole('button', { name: 'Додати', exact: true }).click(); // new contact person from the company card
   d = p.getByRole('dialog');
   await d.getByLabel(/Прізвище/).fill('Шевченко');
   await d.getByLabel(/Імʼя/).fill('Ірина');
@@ -161,6 +161,46 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByLabel('Пошук').fill('222 33');
   await p.waitForSelector('td:has-text("ТОВ Альфа Трейд")');
   await shot(p, '07-clients-list');
+
+  // 6c. deals and tasks: create a deal for the company, move it, add a task with a reminder, lose the deal, finish the task
+  await p.getByRole('link', { name: 'Угоди' }).first().click();
+  await p.waitForSelector('section[aria-label="Кваліфікація"]');
+  await p.getByRole('button', { name: 'Нова угода' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва угоди').fill('Поставка 100 шт');
+  await d.getByLabel(/^Компанія/).fill('Альфа');
+  await d.getByRole('option', { name: /ТОВ Альфа Трейд/ }).click();
+  await d.getByLabel(/^Сума/).fill('abc');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await d.getByText('Введіть невідʼємну суму').waitFor();
+  await d.getByLabel(/^Сума/).fill('125000,50');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("Поставка 100 шт")');
+  await p.getByRole('button', { name: 'Пропозиція' }).click();
+  await p.waitForSelector('text=Новий → Пропозиція');
+  await p.getByRole('button', { name: 'Додати задачу' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Задача').fill('Надіслати КП');
+  const past = new Date(Date.now() - 3600_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  await d.getByLabel(/^Термін/).fill(past);
+  await d.getByLabel(/^Нагадати/).fill(past);
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('li:has-text("Надіслати КП")');
+  await p.getByRole('button', { name: /Нагадування: 1, Прострочено: 1/ }).click();
+  await p.waitForSelector('[role="dialog"] >> text=Надіслати КП');
+  await p.keyboard.press('Escape');
+  await shot(p, '08-deal-card');
+  await p.getByRole('button', { name: 'Програна' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel(/Чому угоду програно/).fill('Обрали іншого постачальника');
+  await d.getByRole('button', { name: 'Програна' }).click();
+  await p.waitForSelector('text=Обрали іншого постачальника');
+  await p.getByRole('link', { name: 'До угод' }).click();
+  await p.waitForSelector('section[aria-label="Програно"] >> text=Поставка 100 шт');
+  await shot(p, '09-deals-board');
+  await p.getByRole('link', { name: 'Задачі' }).first().click();
+  await p.locator('li', { hasText: 'Надіслати КП' }).getByRole('checkbox').click();
+  await p.waitForSelector('text=Задач тут немає');
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

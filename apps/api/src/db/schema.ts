@@ -3,7 +3,7 @@
  * The source of truth for the database is the SQL in /migrations; keep these in sync.
  */
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, inet, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
@@ -330,6 +330,7 @@ export const notes = app.table('notes', {
   authorId: uuid('author_id'),
   companyId: uuid('company_id'),
   contactId: uuid('contact_id'),
+  dealId: uuid('deal_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
@@ -346,6 +347,92 @@ export const activities = app.table('activities', {
   memberId: uuid('member_id'),
   companyId: uuid('company_id'),
   contactId: uuid('contact_id'),
+  dealId: uuid('deal_id'),
   meta: jsonb('meta').notNull().default({}),
   createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+// ------------------------------------------------------------------ Sales & tasks (0004)
+export const pipelines = app.table('pipelines', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  currency: char('currency', { length: 3 }),
+  isDefault: boolean('is_default').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const pipelineStages = app.table('pipeline_stages', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  pipelineId: uuid('pipeline_id').notNull(),
+  name: text('name').notNull(),
+  kind: text('kind').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
+  probability: integer('probability'),
+  color: text('color').notNull().default('slate'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const deals = app.table('deals', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  title: text('title').notNull(),
+  pipelineId: uuid('pipeline_id').notNull(),
+  stageId: uuid('stage_id').notNull(),
+  status: text('status').$type<'open' | 'won' | 'lost'>().notNull().default('open'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  amount: numeric('amount', { precision: 19, scale: 4 }),
+  currency: char('currency', { length: 3 }).notNull(),
+  expectedCloseDate: date('expected_close_date', { mode: 'string' }),
+  closedAt: ts('closed_at'),
+  lostReason: text('lost_reason'),
+  source: text('source'),
+  description: text('description'),
+  ownerId: uuid('owner_id'),
+  createdBy: uuid('created_by'),
+  stageChangedAt: ts('stage_changed_at').notNull().defaultNow(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const dealStageHistory = app.table('deal_stage_history', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  dealId: uuid('deal_id').notNull(),
+  fromStageId: uuid('from_stage_id'),
+  toStageId: uuid('to_stage_id').notNull(),
+  changedBy: uuid('changed_by'),
+  changedAt: ts('changed_at').notNull().defaultNow(),
+}, pk);
+
+export const dealTags = app.table('deal_tags', {
+  tenantId: uuid('tenant_id').notNull(),
+  dealId: uuid('deal_id').notNull(),
+  tagId: uuid('tag_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.dealId, t.tagId] })]);
+
+export const tasks = app.table('tasks', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  title: text('title').notNull(),
+  description: text('description'),
+  status: text('status').$type<'open' | 'done' | 'canceled'>().notNull().default('open'),
+  priority: integer('priority').notNull().default(2),
+  dueAt: ts('due_at'),
+  remindAt: ts('remind_at'),
+  reminderDismissedAt: ts('reminder_dismissed_at'),
+  completedAt: ts('completed_at'),
+  assigneeId: uuid('assignee_id'),
+  createdBy: uuid('created_by'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  dealId: uuid('deal_id'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
