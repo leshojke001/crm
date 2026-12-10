@@ -81,9 +81,9 @@ export class OrganizationsService {
   async update(tenantId: string, input: z.output<typeof updateOrganizationSchema>) {
     const before = await this.getCurrent(tenantId);
     const [after] = await this.db.tx.update(tenants).set(input).where(eq(tenants.id, tenantId)).returning(publicColumns);
-    const changes: Record<string, [unknown, unknown]> = {};
+    const changes: Record<string, { from: unknown; to: unknown }> = {};
     for (const k of Object.keys(input) as (keyof typeof input)[]) {
-      if (before[k] !== after![k]) changes[k] = [before[k], after![k]];
+      if (before[k] !== after![k]) changes[k] = { from: before[k], to: after![k] };
     }
     if (Object.keys(changes).length) await this.audit.record({ action: 'organization.updated', entityType: 'organization', entityId: tenantId, changes });
     return after!;

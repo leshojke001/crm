@@ -59,7 +59,7 @@ describe('Organizations and tenant isolation', () => {
     await api(app).patch('/api/v1/organization').set(bearer(s)).send({ baseCurrency: 'RUB' }).expect(400);
     const log = await api(app).get('/api/v1/audit-log').set(bearer(s)).expect(200);
     const upd = log.body.items.find((i: { action: string }) => i.action === 'organization.updated');
-    expect(upd.changes.baseCurrency).toEqual(['UAH', 'USD']);
+    expect(upd.changes.baseCurrency).toEqual({ from: 'UAH', to: 'USD' });
   });
 
   describe('database-level isolation (RLS) for the application role', () => {

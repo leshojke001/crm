@@ -54,7 +54,8 @@ export class InvitationsService {
       tenantId: actor.tenantId, email: input.email, roleIds, position: input.position ?? null,
       tokenHash: hashToken(token), invitedBy: actor.id, expiresAt: new Date(Date.now() + TTL_MS),
     }).returning(columns);
-    await this.audit.record({ action: 'invitation.created', entityType: 'invitation', entityId: inv!.id, changes: { email: input.email, roleIds } });
+    const roleNames = (await tx.select({ name: roles.name }).from(roles).where(inArray(roles.id, roleIds))).map((r) => r.name);
+    await this.audit.record({ action: 'invitation.created', entityType: 'invitation', entityId: inv!.id, changes: { email: input.email, roles: roleNames } });
     return { invitation: inv!, ...(await this.deliver(inv!.email, token)) };
   }
 

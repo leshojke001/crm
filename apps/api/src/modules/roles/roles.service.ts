@@ -78,8 +78,8 @@ export class RolesService {
     await this.audit.record({
       action: 'role.updated', entityType: 'role', entityId: id,
       changes: {
-        ...(before.name !== after.name && { name: [before.name, after.name] }),
-        ...(before.description !== after.description && { description: [before.description, after.description] }),
+        ...(before.name !== after.name && { name: { from: before.name, to: after.name } }),
+        ...(before.description !== after.description && { description: { from: before.description, to: after.description } }),
         ...(input.permissions && {
           permissionsAdded: after.permissions.filter((p) => !before.permissions.includes(p)),
           permissionsRemoved: before.permissions.filter((p) => !after.permissions.includes(p)),

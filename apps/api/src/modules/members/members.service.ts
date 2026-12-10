@@ -66,16 +66,17 @@ export class MembersService {
       this.access.assertCanGrant(actor, await this.access.permissionsOfRoles(roleIds));
       await tx.delete(memberRoles).where(eq(memberRoles.memberId, id));
       if (roleIds.length) await tx.insert(memberRoles).values(roleIds.map((roleId) => ({ tenantId: actor.tenantId, memberId: id, roleId })));
-      changes.roles = [target.roles.map((r) => r.id), roleIds];
+      const names = roleIds.length ? await tx.select({ name: roles.name }).from(roles).where(inArray(roles.id, roleIds)) : [];
+      changes.roles = { from: target.roles.map((r) => r.name), to: names.map((r) => r.name) };
     }
     const patch: Partial<typeof members.$inferInsert> = {};
     if (input.position !== undefined && input.position !== target.position) {
       patch.position = input.position;
-      changes.position = [target.position, input.position];
+      changes.position = { from: target.position, to: input.position };
     }
     if (input.status !== undefined && input.status !== target.status) {
       patch.status = input.status;
-      changes.status = [target.status, input.status];
+      changes.status = { from: target.status, to: input.status };
     }
     if (Object.keys(patch).length) await tx.update(members).set(patch).where(eq(members.id, id));
     if (Object.keys(changes).length) await this.audit.record({ action: 'member.updated', entityType: 'member', entityId: id, changes });
