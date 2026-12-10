@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SUPPORTED_LOCALES } from './locales';
 import { SUPPORTED_CURRENCIES } from './currencies';
 import { PERMISSION_CODES } from './permissions';
+import { isValidEdrpou, isValidIban, isValidRnokpp, isValidVatNumber } from './ua';
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
 
@@ -100,6 +101,8 @@ export const updateMemberSchema = z
     roleIds: z.array(uuidSchema).max(20),
     position: z.string().trim().max(120).nullable(),
     status: z.enum(['active', 'disabled']),
+    branchId: uuidSchema.nullable(),
+    departmentId: uuidSchema.nullable(),
   })
   .partial()
   .refine((v) => Object.keys(v).length > 0, 'empty_update');
@@ -109,3 +112,65 @@ export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().max(200).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Company structure
+// ---------------------------------------------------------------------------
+const optText = (max: number) =>
+  z.string().trim().max(max).transform((v) => (v === '' ? null : v)).nullable().optional();
+const digits = (v: string) => v.replace(/\s+/g, '');
+
+const legalEntityBase = z.object({
+  kind: z.enum(['company', 'fop']).default('company'),
+  name: z.string().trim().min(2).max(300),
+  shortName: optText(120),
+  taxId: z.string().transform(digits).nullable().optional(),
+  vatPayer: z.boolean().default(false),
+  vatNumber: z.string().transform(digits).nullable().optional(),
+  countryCode: z.string().length(2).toUpperCase().default('UA'),
+  currency: currencySchema.default('UAH'),
+  legalAddress: optText(500),
+  iban: z.string().transform((v) => v.replace(/\s+/g, '').toUpperCase()).nullable().optional(),
+  bankName: optText(200),
+  directorName: optText(200),
+  isDefault: z.boolean().default(false),
+});
+
+type LegalEntityShape = Partial<z.output<typeof legalEntityBase>>;
+
+/** Ukrainian requisites are checked with official check-digit algorithms; other countries are free-form. */
+function checkRequisites(v: LegalEntityShape, ctx: z.RefinementCtx) {
+  const ua = (v.countryCode ?? 'UA') === 'UA';
+  if (v.taxId) {
+    const ok = !ua || (v.kind === 'fop' ? isValidRnokpp(v.taxId) : isValidEdrpou(v.taxId));
+    if (!ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: v.kind === 'fop' ? 'rnokpp_invalid' : 'edrpou_invalid' });
+  }
+  if (v.vatPayer && !v.vatNumber) ctx.addIssue({ code: 'custom', path: ['vatNumber'], message: 'vat_number_required' });
+  if (v.vatNumber && ua && !isValidVatNumber(v.vatNumber)) ctx.addIssue({ code: 'custom', path: ['vatNumber'], message: 'vat_number_invalid' });
+  if (v.iban && !isValidIban(v.iban)) ctx.addIssue({ code: 'custom', path: ['iban'], message: 'iban_invalid' });
+}
+
+export const createLegalEntitySchema = legalEntityBase.superRefine(checkRequisites);
+export const updateLegalEntitySchema = legalEntityBase
+  .partial()
+  .superRefine(checkRequisites)
+  .refine((v) => Object.keys(v).length > 0, 'empty_update');
+
+export const createBranchSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  code: optText(20),
+  legalEntityId: uuidSchema.nullable().optional(),
+  isMain: z.boolean().default(false),
+  timezone: timezoneSchema.nullable().optional(),
+  address: optText(500),
+  phone: z.string().trim().max(32).regex(/^\+?[0-9 ()-]*$/, 'phone_invalid').transform((v) => (v === '' ? null : v)).nullable().optional(),
+});
+export const updateBranchSchema = createBranchSchema.partial().refine((v) => Object.keys(v).length > 0, 'empty_update');
+
+export const createDepartmentSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  branchId: uuidSchema.nullable().optional(),
+  parentId: uuidSchema.nullable().optional(),
+  headMemberId: uuidSchema.nullable().optional(),
+});
+export const updateDepartmentSchema = createDepartmentSchema.partial().refine((v) => Object.keys(v).length > 0, 'empty_update');

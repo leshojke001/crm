@@ -6,6 +6,7 @@
 export const PERMISSIONS = {
   'org.settings.read': { module: 'org' },
   'org.settings.update': { module: 'org' },
+  'org.structure.manage': { module: 'org' },
   'team.member.read': { module: 'team' },
   'team.member.invite': { module: 'team' },
   'team.member.update': { module: 'team' },

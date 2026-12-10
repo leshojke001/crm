@@ -83,7 +83,39 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await e.goto(`${BASE}/`);
   await e.waitForURL(/\/onboarding/);
 
-  // 6. settings, language, audit log
+  // 6. company structure: legal entity with validated requisites, branch, department, assignment
+  await p.getByRole('link', { name: 'Структура компанії' }).first().click();
+  await p.getByRole('button', { name: 'Додати юрособу' }).click();
+  let d = p.getByRole('dialog');
+  await d.getByLabel('Повне найменування').fill('ТОВ «Ромашка»');
+  await d.getByLabel(/Код ЄДРПОУ/).fill('12345670');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await d.getByText('Некоректний код ЄДРПОУ').waitFor();
+  await d.getByLabel(/Код ЄДРПОУ/).fill('14360570');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Код ЄДРПОУ: 14360570');
+  await p.getByRole('tab', { name: /Філії/ }).click();
+  await p.getByRole('button', { name: 'Додати філію' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва', { exact: true }).fill('Головний офіс');
+  await d.getByLabel('Юрособа').selectOption({ label: 'ТОВ «Ромашка»' });
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('li:has-text("Головний офіс")');
+  await p.getByRole('tab', { name: /Відділи/ }).click();
+  await p.getByRole('button', { name: 'Додати відділ' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва', { exact: true }).fill('Відділ продажів');
+  await d.getByLabel('Філія').selectOption({ label: 'Головний офіс' });
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('li:has-text("Відділ продажів")');
+  await shot(p, '05-structure');
+  await p.getByRole('link', { name: 'Співробітники' }).first().click();
+  await p.locator('li', { hasText: 'Олексій Петренко' }).getByRole('button', { name: 'Редагувати' }).click();
+  await p.getByRole('dialog').getByLabel('Відділ').selectOption({ label: 'Відділ продажів' });
+  await p.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Головний офіс / Відділ продажів');
+
+  // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
   await p.getByRole('button', { name: 'Зберегти' }).click();
@@ -96,7 +128,7 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.reload(); // session restored from the HttpOnly refresh cookie
   await p.waitForSelector('h1:has-text("Activity log")');
 
-  // 7. sign out
+  // 8. sign out
   await p.getByRole('button', { name: 'Олексій Петренко' }).click();
   await p.getByRole('menuitem', { name: 'Sign out' }).click();
   await p.waitForURL(/\/login/);

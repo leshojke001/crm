@@ -15,6 +15,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { MembersModule } from './modules/members/members.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { RolesModule } from './modules/roles/roles.module';
+import { StructureModule } from './modules/structure/structure.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -28,6 +29,7 @@ import { UsersModule } from './modules/users/users.module';
     AuthModule,
     OrganizationsModule,
     UsersModule,
+    StructureModule,
     MembersModule,
     InvitationsModule,
   ],
