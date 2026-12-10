@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
 
-export const MIGRATIONS_DIR = join(__dirname, '..', '..', 'migrations');
+/** apps/api/migrations, both from sources (src/db) and from the build (dist/src/db). */
+export const MIGRATIONS_DIR =
+  [join(__dirname, '..', '..', 'migrations'), join(__dirname, '..', '..', '..', 'migrations')].find((d) => existsSync(d)) ??
+  join(__dirname, '..', '..', 'migrations');
 
 /**
  * Applies pending SQL migrations in file-name order, each in its own transaction.
