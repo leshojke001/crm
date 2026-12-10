@@ -3,7 +3,7 @@
  * The source of truth for the database is the SQL in /migrations; keep these in sync.
  */
 import { sql } from 'drizzle-orm';
-import { boolean, customType, inet, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, inet, integer, jsonb, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
@@ -229,3 +229,123 @@ export const departments = app.table(
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );
+
+// ------------------------------------------------------------------ CRM clients (0003)
+const pk = (t: { tenantId: unknown; id: unknown }) => [primaryKey({ columns: [t.tenantId as never, t.id as never] })];
+
+export const tags = app.table('tags', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  color: text('color').notNull().default('slate'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+export const customFieldDefinitions = app.table('custom_field_definitions', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  entityType: text('entity_type').$type<'company' | 'contact'>().notNull(),
+  key: text('key').notNull(),
+  label: text('label').notNull(),
+  dataType: text('data_type').$type<'text' | 'number' | 'date' | 'bool' | 'select' | 'url'>().notNull(),
+  options: jsonb('options').$type<string[] | null>(),
+  isRequired: boolean('is_required').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const companies = app.table('companies', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  legalName: text('legal_name'),
+  taxId: text('tax_id'),
+  isCustomer: boolean('is_customer').notNull().default(true),
+  isSupplier: boolean('is_supplier').notNull().default(false),
+  industry: text('industry'),
+  website: text('website'),
+  email: citext('email'),
+  phone: text('phone'),
+  address: text('address'),
+  description: text('description'),
+  currency: char('currency', { length: 3 }),
+  paymentTermsDays: integer('payment_terms_days').notNull().default(0),
+  ownerId: uuid('owner_id'),
+  branchId: uuid('branch_id'),
+  createdBy: uuid('created_by'),
+  customFields: jsonb('custom_fields').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const contacts = app.table('contacts', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  firstName: text('first_name'),
+  lastName: text('last_name'),
+  middleName: text('middle_name'),
+  email: citext('email'),
+  phone: text('phone'),
+  position: text('position'),
+  birthday: date('birthday', { mode: 'string' }),
+  description: text('description'),
+  consentMarketing: boolean('consent_marketing').notNull().default(false),
+  consentAt: ts('consent_at'),
+  ownerId: uuid('owner_id'),
+  createdBy: uuid('created_by'),
+  customFields: jsonb('custom_fields').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const companyContacts = app.table('company_contacts', {
+  tenantId: uuid('tenant_id').notNull(),
+  companyId: uuid('company_id').notNull(),
+  contactId: uuid('contact_id').notNull(),
+  role: text('role'),
+  isPrimary: boolean('is_primary').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.companyId, t.contactId] })]);
+
+export const companyTags = app.table('company_tags', {
+  tenantId: uuid('tenant_id').notNull(),
+  companyId: uuid('company_id').notNull(),
+  tagId: uuid('tag_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.companyId, t.tagId] })]);
+
+export const contactTags = app.table('contact_tags', {
+  tenantId: uuid('tenant_id').notNull(),
+  contactId: uuid('contact_id').notNull(),
+  tagId: uuid('tag_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.contactId, t.tagId] })]);
+
+export const notes = app.table('notes', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  body: text('body').notNull(),
+  isPinned: boolean('is_pinned').notNull().default(false),
+  authorId: uuid('author_id'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const activities = app.table('activities', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').notNull(),
+  direction: text('direction'),
+  subject: text('subject'),
+  body: text('body'),
+  occurredAt: ts('occurred_at').notNull().defaultNow(),
+  durationMin: integer('duration_min'),
+  memberId: uuid('member_id'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  meta: jsonb('meta').notNull().default({}),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);

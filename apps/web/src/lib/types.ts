@@ -1,4 +1,4 @@
-import type { PermissionCode } from '@crm/shared';
+import type { PermissionCode, Scope } from '@crm/shared';
 
 export interface Organization {
   id: string;
@@ -16,7 +16,7 @@ export interface Organization {
 export interface Me {
   user: { id: string; email: string; fullName: string; phone: string | null; locale: string; emailVerified: boolean; createdAt: string };
   organizations: Organization[];
-  current: { organization: Organization; memberId: string; isOwner: boolean; permissions: PermissionCode[] } | null;
+  current: { organization: Organization; memberId: string; isOwner: boolean; permissions: PermissionCode[]; scopes: Partial<Record<PermissionCode, Scope>> } | null;
 }
 
 export interface RoleRef { id: string; name: string; systemKey: 'admin' | 'employee' | null }
@@ -39,6 +39,7 @@ export interface Member {
 export interface Role extends RoleRef {
   description: string | null;
   permissions: PermissionCode[];
+  scopes: Partial<Record<PermissionCode, Scope>>;
   memberCount: number;
   createdAt: string;
 }
@@ -102,3 +103,52 @@ export interface Department {
   headMemberId: string | null;
   memberCount: number;
 }
+
+export interface TagRef { id: string; name: string; color: string }
+export interface Tag extends TagRef { usage: number; createdAt: string }
+
+export interface CustomField {
+  id: string;
+  entityType: 'company' | 'contact';
+  key: string;
+  label: string;
+  dataType: 'text' | 'number' | 'date' | 'bool' | 'select' | 'url';
+  options: string[] | null;
+  isRequired: boolean;
+  sortOrder: number;
+}
+
+export interface Page<T> { items: T[]; total: number; page: number; limit: number }
+
+export interface CompanyRow {
+  id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
+  email: string | null; phone: string | null; ownerId: string | null; ownerName: string | null; contactCount: number;
+  tags: TagRef[]; createdAt: string; updatedAt: string;
+}
+
+export interface Company {
+  id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
+  industry: string | null; website: string | null; email: string | null; phone: string | null; address: string | null;
+  description: string | null; currency: string | null; paymentTermsDays: number; ownerId: string | null; ownerName: string | null;
+  branchId: string | null; branch: { id: string; name: string } | null; createdByName: string | null;
+  customFields: Record<string, unknown>; tags: TagRef[]; createdAt: string; updatedAt: string;
+  contacts: { contactId: string; firstName: string | null; lastName: string | null; middleName: string | null; email: string | null; phone: string | null; position: string | null; role: string | null; isPrimary: boolean }[];
+  canEdit: boolean; canDelete: boolean;
+}
+
+export interface ContactRow {
+  id: string; firstName: string | null; lastName: string | null; middleName: string | null; email: string | null; phone: string | null;
+  position: string | null; ownerId: string | null; ownerName: string | null; tags: TagRef[];
+  companies: { id: string; name: string; role: string | null; isPrimary: boolean }[]; createdAt: string; updatedAt: string;
+}
+
+export interface Contact extends ContactRow {
+  birthday: string | null; description: string | null; consentMarketing: boolean; consentAt: string | null;
+  customFields: Record<string, unknown>; createdByName: string | null; canEdit: boolean; canDelete: boolean;
+}
+
+export interface TimelineEntry {
+  type: 'note' | 'activity'; id: string; at: string; authorName: string | null; canEdit: boolean; canDelete: boolean;
+  body: string | null; isPinned?: boolean; kind?: string; direction?: 'in' | 'out' | null; subject?: string | null; durationMin?: number | null;
+}
+export interface Timeline { pinned: TimelineEntry[]; items: TimelineEntry[]; nextBefore: string | null }

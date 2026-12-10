@@ -13,10 +13,28 @@ export const PERMISSIONS = {
   'team.role.read': { module: 'team' },
   'team.role.manage': { module: 'team' },
   'audit.log.read': { module: 'audit' },
-} as const;
+  'crm.client.read': { module: 'crm', scoped: true },
+  'crm.client.create': { module: 'crm' },
+  'crm.client.update': { module: 'crm', scoped: true },
+  'crm.client.delete': { module: 'crm', scoped: true },
+  'crm.settings.manage': { module: 'crm' },
+} as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
 export const PERMISSION_CODES = Object.keys(PERMISSIONS) as PermissionCode[];
+
+/**
+ * Data scope of a record-level permission: which records it applies to.
+ * own — records the member is responsible for; department / branch — records of members in the same
+ * department / branch; all — every record of the organization.
+ */
+export const SCOPES = ['own', 'department', 'branch', 'all'] as const;
+export type Scope = (typeof SCOPES)[number];
+export const scopeRank = (s: Scope) => SCOPES.indexOf(s);
+
+export function isScoped(code: string): boolean {
+  return isPermissionCode(code) && 'scoped' in PERMISSIONS[code] && PERMISSIONS[code].scoped === true;
+}
 
 export function isPermissionCode(value: string): value is PermissionCode {
   return Object.prototype.hasOwnProperty.call(PERMISSIONS, value);
@@ -24,7 +42,11 @@ export function isPermissionCode(value: string): value is PermissionCode {
 
 /** System roles created for every new organization. The owner flag on a member grants everything. */
 export const SYSTEM_ROLES = {
-  admin: { permissions: PERMISSION_CODES },
-  employee: { permissions: ['org.settings.read', 'team.member.read', 'team.role.read'] as PermissionCode[] },
+  admin: { permissions: PERMISSION_CODES, scopes: {} as Partial<Record<PermissionCode, Scope>> },
+  employee: {
+    permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update'] as PermissionCode[],
+    /** Employees work with all clients; narrower scopes (own / department / branch) are set per role when needed. */
+    scopes: {} as Partial<Record<PermissionCode, Scope>>,
+  },
 } as const;
 export type SystemRoleKey = keyof typeof SYSTEM_ROLES;

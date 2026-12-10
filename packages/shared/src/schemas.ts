@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SUPPORTED_LOCALES } from './locales';
 import { SUPPORTED_CURRENCIES } from './currencies';
-import { PERMISSION_CODES } from './permissions';
+import { PERMISSION_CODES, SCOPES } from './permissions';
 import { isValidEdrpou, isValidIban, isValidRnokpp, isValidVatNumber } from './ua';
 
 export const emailSchema = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -95,6 +95,8 @@ export const createRoleSchema = z.object({
   name: z.string().trim().min(2).max(60),
   description: z.string().trim().max(300).nullable().optional(),
   permissions: z.array(permissionCodeSchema).max(500).default([]),
+  /** Data scope per record-level permission (see SCOPES); a scoped permission without an entry gets 'all'. */
+  scopes: z.partialRecord(permissionCodeSchema, z.enum(SCOPES)).optional(),
 });
 export const updateRoleSchema = updateOf(createRoleSchema).refine(nonEmpty, 'empty_update');
 
@@ -192,3 +194,155 @@ export const createDepartmentSchema = z.object({
   headMemberId: uuidSchema.nullable().optional(),
 });
 export const updateDepartmentSchema = updateOf(createDepartmentSchema).refine(nonEmpty, 'empty_update');
+
+// ---------------------------------------------------------------------------
+// Roles: data scopes of record-level permissions
+// ---------------------------------------------------------------------------
+export const scopeSchema = z.enum(SCOPES);
+
+// ---------------------------------------------------------------------------
+// CRM: clients (companies and contacts), tags, custom fields, notes, activities
+// ---------------------------------------------------------------------------
+const phoneSchema = z.string().trim().max(32).regex(/^\+?[0-9 ()-]*$/, 'phone_invalid').transform((v) => (v === '' ? null : v));
+const optEmail = z.union([z.literal('').transform(() => null), emailSchema]).nullable().optional();
+const optUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .transform((v) => (v === '' ? null : /^https?:\/\//i.test(v) ? v : `https://${v}`))
+  .refine((v) => v === null || /^https?:\/\/[^\s/?#.]+\.[^\s]+$/i.test(v), 'url_invalid')
+  .nullable()
+  .optional();
+
+/** Values of custom fields; checked by the API against the organization's field definitions. */
+export const customFieldValuesSchema = z.record(z.string().max(40), z.unknown()).default({});
+
+/**
+ * Tax id of a counterparty. Ukrainian codes (8 digits ЄДРПОУ, 10 digits РНОКПП) are checked
+ * with their check digits; anything else (foreign VAT ids) is stored as entered.
+ */
+const counterpartyTaxId = z
+  .string()
+  .trim()
+  .max(20)
+  .transform((v) => (v === '' ? null : /^[\d\s]+$/.test(v) ? v.replace(/\s+/g, '') : v))
+  .refine((v) => v === null || !/^\d{8}$/.test(v) || isValidEdrpou(v), 'edrpou_invalid')
+  .refine((v) => v === null || !/^\d{10}$/.test(v) || isValidRnokpp(v), 'rnokpp_invalid')
+  .nullable()
+  .optional();
+
+export const createCompanySchema = z.object({
+  name: z.string().trim().min(2).max(200),
+  legalName: optText(300),
+  taxId: counterpartyTaxId,
+  isCustomer: z.boolean().default(true),
+  isSupplier: z.boolean().default(false),
+  industry: optText(120),
+  website: optUrl,
+  email: optEmail,
+  phone: phoneSchema.nullable().optional(),
+  address: optText(500),
+  description: optText(5000),
+  currency: currencySchema.nullable().optional(),
+  paymentTermsDays: z.number().int().min(0).max(365).default(0),
+  ownerId: uuidSchema.nullable().optional(),
+  branchId: uuidSchema.nullable().optional(),
+  tagIds: z.array(uuidSchema).max(30).optional(),
+  customFields: customFieldValuesSchema,
+});
+export const updateCompanySchema = updateOf(createCompanySchema).refine(nonEmpty, 'empty_update');
+
+const contactBase = z.object({
+  firstName: optText(80),
+  lastName: optText(80),
+  middleName: optText(80),
+  email: optEmail,
+  phone: phoneSchema.nullable().optional(),
+  position: optText(120),
+  birthday: z.iso.date().nullable().optional(),
+  description: optText(5000),
+  consentMarketing: z.boolean().default(false),
+  ownerId: uuidSchema.nullable().optional(),
+  tagIds: z.array(uuidSchema).max(30).optional(),
+  customFields: customFieldValuesSchema,
+});
+const contactIdentified = (v: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null }) =>
+  !!(v.firstName || v.lastName || v.email || v.phone);
+export const createContactSchema = contactBase
+  .extend({ companyId: uuidSchema.optional(), companyRole: optText(80) })
+  .refine(contactIdentified, { message: 'contact_name_required', path: ['firstName'] });
+export const updateContactSchema = updateOf(contactBase).refine(nonEmpty, 'empty_update');
+
+export const linkContactSchema = z.object({
+  contactId: uuidSchema,
+  role: optText(80),
+  isPrimary: z.boolean().default(false),
+});
+export const updateLinkSchema = z.object({ role: optText(80), isPrimary: z.boolean().optional() }).refine(nonEmpty, 'empty_update');
+
+export const clientListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  tagId: uuidSchema.optional(),
+  ownerId: z.union([uuidSchema, z.literal('none')]).optional(),
+  companyId: uuidSchema.optional(),
+  kind: z.enum(['customer', 'supplier']).optional(),
+  sort: z.enum(['name', '-name', 'created', '-created', 'updated', '-updated']).default('-created'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const TAG_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink'] as const;
+export const createTagSchema = z.object({
+  name: z.string().trim().min(1).max(40),
+  color: z.enum(TAG_COLORS).default('slate'),
+});
+export const updateTagSchema = updateOf(createTagSchema).refine(nonEmpty, 'empty_update');
+
+export const CUSTOM_FIELD_ENTITIES = ['company', 'contact'] as const;
+export const CUSTOM_FIELD_TYPES = ['text', 'number', 'date', 'bool', 'select', 'url'] as const;
+const fieldOptions = z.array(z.string().trim().min(1).max(60)).max(50);
+export const createCustomFieldSchema = z
+  .object({
+    entityType: z.enum(CUSTOM_FIELD_ENTITIES),
+    key: z.string().trim().regex(/^[a-z][a-z0-9_]{0,39}$/, 'field_key_invalid'),
+    label: z.string().trim().min(1).max(80),
+    dataType: z.enum(CUSTOM_FIELD_TYPES),
+    options: fieldOptions.nullable().optional(),
+    isRequired: z.boolean().default(false),
+    sortOrder: z.number().int().min(0).max(1000).default(0),
+  })
+  .refine((v) => v.dataType !== 'select' || (v.options && v.options.length > 0), { message: 'field_options_required', path: ['options'] });
+/** The entity type, key and data type of a field cannot change: stored values depend on them. */
+export const updateCustomFieldSchema = z
+  .object({ label: z.string().trim().min(1).max(80), options: fieldOptions.nullable(), isRequired: z.boolean(), sortOrder: z.number().int().min(0).max(1000) })
+  .partial()
+  .refine(nonEmpty, 'empty_update');
+
+/** A note or activity belongs to exactly one record (more record types join in later stages). */
+const recordRef = { companyId: uuidSchema.optional(), contactId: uuidSchema.optional() };
+const oneRecord = (v: { companyId?: string; contactId?: string }) => (v.companyId ? 1 : 0) + (v.contactId ? 1 : 0) === 1;
+
+export const createNoteSchema = z
+  .object({ ...recordRef, body: z.string().trim().min(1).max(10_000), isPinned: z.boolean().default(false) })
+  .refine(oneRecord, 'one_record_required');
+export const updateNoteSchema = z
+  .object({ body: z.string().trim().min(1).max(10_000), isPinned: z.boolean() })
+  .partial()
+  .refine(nonEmpty, 'empty_update');
+
+export const ACTIVITY_KINDS = ['call', 'email', 'meeting', 'message', 'visit'] as const;
+export const createActivitySchema = z
+  .object({
+    ...recordRef,
+    kind: z.enum(ACTIVITY_KINDS),
+    direction: z.enum(['in', 'out']).nullable().optional(),
+    subject: optText(200),
+    body: optText(10_000),
+    occurredAt: z.iso.datetime({ offset: true }).optional(),
+    durationMin: z.number().int().min(0).max(24 * 60).nullable().optional(),
+  })
+  .refine(oneRecord, 'one_record_required');
+
+export const timelineQuerySchema = z
+  .object({ ...recordRef, limit: z.coerce.number().int().min(1).max(100).default(50), before: z.iso.datetime({ offset: true }).optional() })
+  .refine(oneRecord, 'one_record_required');

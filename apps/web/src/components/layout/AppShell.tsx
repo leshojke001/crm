@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Building2, Check, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, User, Users, X } from 'lucide-react';
+import { Building2, Check, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, User, Users, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -33,6 +33,7 @@ export function AppShell() {
 
   const items: NavItem[] = [
     { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard },
+    { to: '/clients', label: t('nav.clients'), icon: Contact, permission: 'crm.client.read' },
     { to: '/team', label: t('nav.team'), icon: Users, permission: 'team.member.read' },
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },
