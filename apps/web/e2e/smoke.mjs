@@ -1,0 +1,113 @@
+/**
+ * Browser smoke test of the main stage-0 flows against a running stack.
+ *   BASE_URL=http://localhost:5173 node apps/web/e2e/smoke.mjs
+ * Requires Playwright with Chromium (npx playwright install chromium).
+ * Creates real accounts in the target database — run it against dev/test only.
+ */
+import { createRequire } from 'node:module';
+
+// require() so that a globally installed Playwright (NODE_PATH) also works
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
+const SHOTS = process.env.SHOTS_DIR;
+const stamp = Date.now();
+const ownerEmail = `owner${stamp}@example.com`;
+const empEmail = `emp${stamp}@example.com`;
+const PASSWORD = 'Secret12345';
+
+const browser = await chromium.launch();
+const errors = [];
+async function newPage(viewport = { width: 1360, height: 860 }) {
+  const ctx = await browser.newContext({ viewport, locale: 'uk-UA' });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => errors.push(e.message));
+  return p;
+}
+const shot = (p, name) => (SHOTS ? p.screenshot({ path: `${SHOTS}/${name}.png` }) : undefined);
+
+try {
+  const p = await newPage();
+  // 1. register with a company
+  await p.goto(`${BASE}/`);
+  await p.waitForURL(/\/login/);
+  await p.getByRole('link', { name: 'Створити акаунт' }).click();
+  await p.getByLabel('Ваше імʼя').fill('Олексій Петренко');
+  await p.getByLabel('Електронна пошта').fill(ownerEmail);
+  await p.getByLabel(/^Пароль/).fill(PASSWORD);
+  await p.getByLabel('Назва компанії').fill('ТОВ Ромашка');
+  await p.getByRole('button', { name: 'Створити акаунт' }).click();
+  await p.waitForSelector('text=Вітаємо, Олексій');
+  await shot(p, '01-dashboard');
+
+  // 2. invite an employee and take the link
+  await p.getByRole('link', { name: 'Співробітники' }).first().click();
+  await p.getByRole('button', { name: 'Запросити' }).click();
+  const dlg = p.getByRole('dialog');
+  await dlg.getByLabel('Електронна пошта').fill(empEmail);
+  await dlg.getByLabel(/Посада/).fill('Менеджер з продажу');
+  await dlg.getByRole('button', { name: 'Запросити' }).click();
+  const link = await dlg.getByLabel('Посилання-запрошення').inputValue();
+  await shot(p, '02-invite');
+  await p.keyboard.press('Escape');
+
+  // 3. custom role
+  await p.getByRole('link', { name: 'Ролі та доступ' }).first().click();
+  await p.getByRole('button', { name: 'Нова роль' }).click();
+  await p.getByRole('dialog').getByLabel('Назва ролі').fill('Відділ кадрів');
+  await p.getByRole('dialog').getByLabel('Перегляд співробітників').check();
+  await p.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h2:has-text("Відділ кадрів")');
+
+  // 4. the employee accepts the invitation in another browser
+  const e = await newPage({ width: 390, height: 800 });
+  await e.goto(link.replace(/^https?:\/\/[^/]+/, BASE));
+  await e.waitForSelector('text=ТОВ Ромашка');
+  await e.getByRole('link', { name: 'Створити акаунт' }).click();
+  await e.getByLabel('Ваше імʼя').fill('Марія Коваль');
+  await e.getByLabel(/^Пароль/).fill(PASSWORD);
+  await e.getByRole('button', { name: 'Створити акаунт' }).click();
+  await e.getByRole('button', { name: 'Прийняти запрошення' }).click();
+await e.waitForSelector('text=Вітаємо, Марія');
+  await shot(e, '03-employee-mobile');
+  // employee has no access to the audit log and roles management
+  await e.goto(`${BASE}/audit`);
+  await e.waitForSelector('text=У вас немає прав на цю дію.');
+
+  // 5. owner sees the new employee, disables her; her access ends immediately
+  await p.getByRole('link', { name: 'Співробітники' }).first().click();
+  await p.waitForSelector('text=Марія Коваль');
+  await p.locator('li', { hasText: 'Марія Коваль' }).getByRole('button', { name: 'Редагувати' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Вимкнути доступ' }).click();
+  await p.waitForSelector('text=Вимкнений');
+  await e.goto(`${BASE}/`);
+  await e.waitForURL(/\/onboarding/);
+
+  // 6. settings, language, audit log
+  await p.getByRole('link', { name: 'Організація' }).first().click();
+  await p.getByLabel('Базова валюта').selectOption('EUR');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Зміни збережено');
+  await p.getByRole('link', { name: 'Журнал дій' }).first().click();
+  await p.waitForSelector('text=Змінив(ла) дані співробітника');
+  await shot(p, '04-audit');
+  await p.getByLabel('Мова').first().selectOption('en');
+  await p.waitForSelector('h1:has-text("Activity log")');
+  await p.reload(); // session restored from the HttpOnly refresh cookie
+  await p.waitForSelector('h1:has-text("Activity log")');
+
+  // 7. sign out
+  await p.getByRole('button', { name: 'Олексій Петренко' }).click();
+  await p.getByRole('menuitem', { name: 'Sign out' }).click();
+  await p.waitForURL(/\/login/);
+  await p.goto(`${BASE}/team`);
+  await p.waitForURL(/\/login\?redirect=%2Fteam/);
+
+  if (errors.length) throw new Error(`Page errors: ${errors.join('; ')}`);
+  console.log('UI smoke test passed');
+} catch (err) {
+  console.error('UI smoke test FAILED:', err.message);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

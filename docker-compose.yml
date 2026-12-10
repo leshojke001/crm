@@ -1,0 +1,68 @@
+# Full local stack: PostgreSQL, Mailpit (catches e-mails), migrations, API, web.
+#   cp .env.example .env   # then set JWT_SECRET and passwords
+#   docker compose up --build
+# Web: http://localhost:8080   E-mails: http://localhost:8025
+name: universal-crm
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm_owner -d crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "8025:8025"
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: universal-crm-api
+    command: ["node", "dist/src/db/migrate.cli.js"]
+    environment:
+      DATABASE_MIGRATOR_URL: postgres://crm_owner:${POSTGRES_PASSWORD}@db:5432/crm
+      DATABASE_URL: postgres://crm_api:${API_DB_PASSWORD:?set API_DB_PASSWORD in .env}@db:5432/crm
+      DB_ENSURE_APP_LOGIN: "true"
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: universal-crm-api
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://crm_api:${API_DB_PASSWORD}@db:5432/crm
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (64+ random characters)}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      CORS_ORIGINS: ${APP_URL:-http://localhost:8080}
+      # behind nginx over plain http locally; set COOKIE_SECURE=true when served over HTTPS
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY: "true"
+      MAIL_TRANSPORT: smtp
+      SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+      MAIL_FROM: ${MAIL_FROM:-Universal CRM <no-reply@localhost>}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  db-data:

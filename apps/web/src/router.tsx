@@ -1,0 +1,66 @@
+import type { ComponentType } from 'react';
+import { createRootRoute, createRoute, createRouter, Link, Outlet } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import type { PermissionCode } from '@crm/shared';
+import { AppShell } from '@/components/layout/AppShell';
+import { Alert } from '@/components/ui/misc';
+import { useSession } from '@/lib/session';
+import { AcceptInvitePage } from '@/pages/auth/AcceptInvitePage';
+import { LoginPage } from '@/pages/auth/LoginPage';
+import { ForgotPasswordPage, ResetPasswordPage } from '@/pages/auth/PasswordPages';
+import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
+import { AuditPage } from '@/pages/AuditPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { OnboardingPage } from '@/pages/OnboardingPage';
+import { RolesPage } from '@/pages/RolesPage';
+import { OrganizationSettingsPage } from '@/pages/settings/OrganizationSettingsPage';
+import { ProfilePage } from '@/pages/settings/ProfilePage';
+import { TeamPage } from '@/pages/team/TeamPage';
+
+/** Renders the page only if the member has the permission (the API enforces it as well). */
+function guarded(permission: PermissionCode, Page: ComponentType) {
+  return function Guarded() {
+    const { can } = useSession();
+    const { t } = useTranslation();
+    return can(permission) ? <Page /> : <Alert tone="warning">{t('errors.permission_denied')}</Alert>;
+  };
+}
+
+function NotFound() {
+  const { t } = useTranslation();
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
+      <div className="text-5xl font-bold text-slate-300">404</div>
+      <p className="text-slate-600">{t('errors.not_found')}</p>
+      <Link to="/" className="font-medium text-brand-600 hover:underline">{t('nav.dashboard')}</Link>
+    </div>
+  );
+}
+
+const root = createRootRoute({ component: Outlet, notFoundComponent: NotFound });
+const app = createRoute({ getParentRoute: () => root, id: 'app', component: AppShell });
+
+const routes = [
+  createRoute({ getParentRoute: () => root, path: '/login', component: LoginPage }),
+  createRoute({ getParentRoute: () => root, path: '/register', component: RegisterPage }),
+  createRoute({ getParentRoute: () => root, path: '/forgot-password', component: ForgotPasswordPage }),
+  createRoute({ getParentRoute: () => root, path: '/reset-password', component: ResetPasswordPage }),
+  createRoute({ getParentRoute: () => root, path: '/verify-email', component: VerifyEmailPage }),
+  createRoute({ getParentRoute: () => root, path: '/invite', component: AcceptInvitePage }),
+  createRoute({ getParentRoute: () => root, path: '/onboarding', component: OnboardingPage }),
+  app.addChildren([
+    createRoute({ getParentRoute: () => app, path: '/', component: DashboardPage }),
+    createRoute({ getParentRoute: () => app, path: '/team', component: guarded('team.member.read', TeamPage) }),
+    createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
+    createRoute({ getParentRoute: () => app, path: '/audit', component: guarded('audit.log.read', AuditPage) }),
+    createRoute({ getParentRoute: () => app, path: '/settings', component: guarded('org.settings.read', OrganizationSettingsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/profile', component: ProfilePage }),
+  ]),
+];
+
+export const router = createRouter({ routeTree: root.addChildren(routes), defaultPreload: false });
+
+declare module '@tanstack/react-router' {
+  interface Register { router: typeof router }
+}
