@@ -86,6 +86,8 @@ export const members = app.table(
     status: text('status').$type<'invited' | 'active' | 'disabled'>().notNull().default('active'),
     isOwner: boolean('is_owner').notNull().default(false),
     managerId: uuid('manager_id'),
+    branchId: uuid('branch_id'),
+    departmentId: uuid('department_id'),
     position: text('position'),
     invitedBy: uuid('invited_by'),
     joinedAt: ts('joined_at'),
@@ -166,4 +168,64 @@ export const auditLog = app.table(
     requestId: text('request_id'),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.occurredAt, t.id] })],
+);
+
+export const legalEntities = app.table(
+  'legal_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull().defaultRandom(),
+    kind: text('kind').$type<'company' | 'fop'>().notNull().default('company'),
+    name: text('name').notNull(),
+    shortName: text('short_name'),
+    taxId: text('tax_id'),
+    vatPayer: boolean('vat_payer').notNull().default(false),
+    vatNumber: text('vat_number'),
+    countryCode: char('country_code', { length: 2 }).notNull().default('UA'),
+    currency: char('currency', { length: 3 }).notNull(),
+    legalAddress: text('legal_address'),
+    iban: text('iban'),
+    bankName: text('bank_name'),
+    directorName: text('director_name'),
+    isDefault: boolean('is_default').notNull().default(false),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const branches = app.table(
+  'branches',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull().defaultRandom(),
+    legalEntityId: uuid('legal_entity_id'),
+    name: text('name').notNull(),
+    code: text('code'),
+    isMain: boolean('is_main').notNull().default(false),
+    timezone: text('timezone'),
+    address: text('address'),
+    phone: text('phone'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const departments = app.table(
+  'departments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull().defaultRandom(),
+    branchId: uuid('branch_id'),
+    parentId: uuid('parent_id'),
+    name: text('name').notNull(),
+    headMemberId: uuid('head_member_id'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
 );

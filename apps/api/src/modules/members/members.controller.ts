@@ -5,14 +5,16 @@ import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { MembersService } from './members.service';
 
+const memberListSchema = listQuerySchema.extend({ branchId: uuidSchema.optional(), departmentId: uuidSchema.optional() });
+
 @Controller('members')
 export class MembersController {
   constructor(private readonly members: MembersService) {}
 
   @Get()
   @RequirePermissions('team.member.read')
-  list(@Query(new ZodPipe(listQuerySchema)) q: { q?: string }) {
-    return this.members.list(q.q);
+  list(@Query(new ZodPipe(memberListSchema)) q: z.output<typeof memberListSchema>) {
+    return this.members.list(q.q, undefined, { branchId: q.branchId, departmentId: q.departmentId });
   }
 
   @Get(':id')

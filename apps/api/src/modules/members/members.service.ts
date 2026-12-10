@@ -8,15 +8,18 @@ import { Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../roles/access.service';
+import { StructureService } from '../structure/structure.service';
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly db: DatabaseService, private readonly access: AccessService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DatabaseService, private readonly access: AccessService, private readonly audit: AuditService, private readonly structure: StructureService) {}
 
-  async list(q?: string, id?: string) {
+  async list(q?: string, id?: string, filter: { branchId?: string; departmentId?: string } = {}) {
     const tx = this.db.tx;
     const conditions: SQL[] = [];
     if (id) conditions.push(eq(members.id, id));
+    if (filter.branchId) conditions.push(eq(members.branchId, filter.branchId));
+    if (filter.departmentId) conditions.push(eq(members.departmentId, filter.departmentId));
     if (q) {
       const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       conditions.push(or(ilike(users.fullName, pattern), ilike(users.email, pattern), ilike(members.position, pattern))!);
@@ -24,6 +27,7 @@ export class MembersService {
     const rows = await tx
       .select({
         id: members.id, userId: members.userId, status: members.status, isOwner: members.isOwner, position: members.position,
+        branchId: members.branchId, departmentId: members.departmentId,
         joinedAt: members.joinedAt, fullName: users.fullName, email: users.email, phone: users.phone,
       })
       .from(members)
@@ -73,6 +77,13 @@ export class MembersService {
     if (input.position !== undefined && input.position !== target.position) {
       patch.position = input.position;
       changes.position = { from: target.position, to: input.position };
+    }
+    if (input.branchId !== undefined || input.departmentId !== undefined) {
+      const branchId = input.branchId !== undefined ? input.branchId : target.branchId;
+      const departmentId = input.departmentId !== undefined ? input.departmentId : target.departmentId;
+      await this.structure.assertPlacement(branchId, departmentId);
+      if (branchId !== target.branchId) { patch.branchId = branchId; changes.branchId = { from: target.branchId, to: branchId }; }
+      if (departmentId !== target.departmentId) { patch.departmentId = departmentId; changes.departmentId = { from: target.departmentId, to: departmentId }; }
     }
     if (input.status !== undefined && input.status !== target.status) {
       patch.status = input.status;

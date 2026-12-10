@@ -6,14 +6,15 @@ import { Copy, MailPlus, Pencil, RotateCw, Search, X } from 'lucide-react';
 import { createInvitationSchema } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Checkbox, Field, Input } from '@/components/ui/form';
+import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, Avatar, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { roleName } from '@/lib/roles';
 import { useSession } from '@/lib/session';
-import type { Invitation, Member, Role } from '@/lib/types';
+import type { Branch, Department, Invitation, Member, Role } from '@/lib/types';
+import { departmentTree } from '@/pages/StructurePage';
 import { useForm } from '@/lib/use-form';
 
 export function TeamPage() {
@@ -28,6 +29,9 @@ export function TeamPage() {
 
   const members = useQuery({ queryKey: ['members', debounced], queryFn: () => api.get<Member[]>(`/members${debounced ? `?q=${encodeURIComponent(debounced)}` : ''}`) });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api.get<Role[]>('/roles'), enabled: can('team.role.read') });
+  const branches = useQuery({ queryKey: ['branches'], queryFn: () => api.get<Branch[]>('/branches'), enabled: can('org.settings.read') });
+  const departments = useQuery({ queryKey: ['departments'], queryFn: () => api.get<Department[]>('/departments'), enabled: can('org.settings.read') });
+  const placement = (m: Member) => [branches.data?.find((b) => b.id === m.branchId)?.name, departments.data?.find((d) => d.id === m.departmentId)?.name].filter(Boolean).join(' / ');
   const fmt = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
   const inviteOpen = !!search.invite;
   const setInviteOpen = (open: boolean) => void navigate({ to: '/team', search: open ? { invite: true } : {}, replace: true });
@@ -58,6 +62,7 @@ export function TeamPage() {
                       {m.status !== 'active' && <Badge tone="red">{t(`team.status_${m.status}`)}</Badge>}
                     </div>
                     <div className="truncate text-sm text-slate-500">{m.email}{m.position ? ` · ${m.position}` : ''}</div>
+                    {placement(m) && <div className="truncate text-xs text-slate-400">{placement(m)}</div>}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 sm:w-64 sm:justify-end">
@@ -77,7 +82,7 @@ export function TeamPage() {
 
       {can('team.member.invite') && <InvitationsCard roles={roles.data ?? []} />}
       {can('team.member.invite') && <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} roles={roles.data ?? []} />}
-      {editing && <EditMemberDialog member={editing} roles={roles.data ?? []} onClose={() => setEditing(null)} />}
+      {editing && <EditMemberDialog member={editing} roles={roles.data ?? []} branches={branches.data} departments={departments.data} onClose={() => setEditing(null)} />}
     </>
   );
 }
@@ -220,21 +225,25 @@ function InvitationsCard({ roles }: { roles: Role[] }) {
   );
 }
 
-function EditMemberDialog({ member, roles, onClose }: { member: Member; roles: Role[]; onClose: () => void }) {
+function EditMemberDialog({ member, roles, branches, departments, onClose }: { member: Member; roles: Role[]; branches?: Branch[]; departments?: Department[]; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const { me } = useSession();
   const self = member.id === me?.current?.memberId;
   const locked = member.isOwner || self;
-  const [v, setV] = useState({ position: member.position ?? '', roleIds: member.roles.map((r) => r.id) });
+  const [v, setV] = useState({ position: member.position ?? '', roleIds: member.roles.map((r) => r.id), branchId: member.branchId ?? '', departmentId: member.departmentId ?? '' });
+  const showPlacement = !!branches && !!departments;
   const form = useForm(null, async (patch: Record<string, unknown>) => {
     await api.patch(`/members/${member.id}`, patch);
     await qc.invalidateQueries({ queryKey: ['members'] });
     toast(t('common.saved'));
     onClose();
   });
-  const save = () => void form.handle({ position: v.position.trim() || null, ...(!locked && { roleIds: v.roleIds }) });
+  const save = () => void form.handle({
+    position: v.position.trim() || null, ...(!locked && { roleIds: v.roleIds }),
+    ...(showPlacement && { branchId: v.branchId || null, departmentId: v.departmentId || null }),
+  });
   const toggleStatus = () => void form.handle({ status: member.status === 'active' ? 'disabled' : 'active' });
 
   return (
@@ -248,6 +257,20 @@ function EditMemberDialog({ member, roles, onClose }: { member: Member; roles: R
         <Field label={t('team.position')} optional={t('common.optional')}>
           {(p) => <Input {...p} value={v.position} onChange={(e) => setV({ ...v, position: e.target.value })} />}
         </Field>
+        {showPlacement && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t('team.branch')}>{(p) => <Select {...p} value={v.branchId} onChange={(e) => setV({ ...v, branchId: e.target.value })}>
+              <option value="">{t('structure.none')}</option>{branches!.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</Field>
+            <Field label={t('team.department')}>{(p) => <Select {...p} value={v.departmentId} onChange={(e) => {
+              const dep = departments!.find((d) => d.id === e.target.value);
+              setV({ ...v, departmentId: e.target.value, branchId: dep?.branchId ?? v.branchId });
+            }}>
+              <option value="">{t('structure.none')}</option>
+              {departmentTree(departments!).filter(({ dep }) => !v.branchId || !dep.branchId || dep.branchId === v.branchId)
+                .map(({ dep, depth }) => <option key={dep.id} value={dep.id}>{'— '.repeat(depth)}{dep.name}</option>)}
+            </Select>}</Field>
+          </div>
+        )}
         {!locked && <RolePicker roles={roles} value={v.roleIds} onChange={(roleIds) => setV({ ...v, roleIds })} />}
         {!locked && (
           <div className="rounded-lg border border-slate-200 p-4">

@@ -27,6 +27,8 @@ export interface Member {
   status: 'invited' | 'active' | 'disabled';
   isOwner: boolean;
   position: string | null;
+  branchId: string | null;
+  departmentId: string | null;
   joinedAt: string | null;
   fullName: string;
   email: string;
@@ -61,4 +63,42 @@ export interface AuditItem {
   actorId: string | null;
   actorName: string | null;
   actorEmail: string | null;
+}
+
+export interface LegalEntity {
+  id: string;
+  kind: 'company' | 'fop';
+  name: string;
+  shortName: string | null;
+  taxId: string | null;
+  vatPayer: boolean;
+  vatNumber: string | null;
+  countryCode: string;
+  currency: string;
+  legalAddress: string | null;
+  iban: string | null;
+  bankName: string | null;
+  directorName: string | null;
+  isDefault: boolean;
+}
+
+export interface Branch {
+  id: string;
+  name: string;
+  code: string | null;
+  legalEntityId: string | null;
+  isMain: boolean;
+  timezone: string | null;
+  address: string | null;
+  phone: string | null;
+  memberCount: number;
+}
+
+export interface Department {
+  id: string;
+  name: string;
+  branchId: string | null;
+  parentId: string | null;
+  headMemberId: string | null;
+  memberCount: number;
 }

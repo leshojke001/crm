@@ -51,6 +51,21 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 | GET | `/invitations/preview?org=&token=` | 🌐 | `{organizationName, email, status, accountExists}` для страницы приглашения. |
 | POST | `/invitations/accept` | 👤 | `{tenantId, token}`; e-mail пользователя должен совпадать с приглашённым. |
 
+## Структура компании
+
+Удаление — архивирование (`deleted_at`): документы сохраняют ссылки. Чтение — право `org.settings.read`, изменение — `org.structure.manage`.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET / POST | `/legal-entities` | Юрособы и ФОП: `{kind: "company"\|"fop", name, shortName?, taxId?, vatPayer?, vatNumber?, countryCode?, currency?, legalAddress?, iban?, bankName?, directorName?, isDefault?}`. Для UA проверяются контрольные цифры ЄДРПОУ/РНОКПП, 12 цифр ІПН платника ПДВ и IBAN (mod-97). Первая юрособа становится основной. |
+| PATCH / DELETE | `/legal-entities/:id` | Нельзя архивировать юрособу с филиалами (`legal_entity_in_use`). При архивировании основной основной становится другая. |
+| GET / POST | `/branches` | Филиалы: `{name, code?, legalEntityId?, isMain?, timezone?, address?, phone?}`; ровно один главный; название уникально. В списке — `memberCount`. |
+| PATCH / DELETE | `/branches/:id` | Нельзя архивировать филиал с сотрудниками или отделами. |
+| GET / POST | `/departments` | Отделы (дерево): `{name, branchId?, parentId?, headMemberId?}`. Циклы запрещены (`department_cycle`). |
+| PATCH / DELETE | `/departments/:id` | Нельзя архивировать отдел с сотрудниками или подотделами. |
+
+Сотрудники: `PATCH /members/:id` принимает `branchId` и `departmentId`; `GET /members?branchId=&departmentId=` — фильтр.
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |

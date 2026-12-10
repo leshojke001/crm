@@ -14,6 +14,7 @@ import { AuditPage } from '@/pages/AuditPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { OnboardingPage } from '@/pages/OnboardingPage';
 import { RolesPage } from '@/pages/RolesPage';
+import { StructurePage } from '@/pages/StructurePage';
 import { OrganizationSettingsPage } from '@/pages/settings/OrganizationSettingsPage';
 import { ProfilePage } from '@/pages/settings/ProfilePage';
 import { TeamPage } from '@/pages/team/TeamPage';
@@ -52,6 +53,7 @@ const routes = [
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: '/', component: DashboardPage }),
     createRoute({ getParentRoute: () => app, path: '/team', component: guarded('team.member.read', TeamPage) }),
+    createRoute({ getParentRoute: () => app, path: '/structure', component: guarded('org.settings.read', StructurePage) }),
     createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
     createRoute({ getParentRoute: () => app, path: '/audit', component: guarded('audit.log.read', AuditPage) }),
     createRoute({ getParentRoute: () => app, path: '/settings', component: guarded('org.settings.read', OrganizationSettingsPage) }),
