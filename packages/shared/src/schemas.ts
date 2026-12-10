@@ -18,6 +18,18 @@ export const localeSchema = z.enum(SUPPORTED_LOCALES);
 export const currencySchema = z.enum(SUPPORTED_CURRENCIES);
 export const uuidSchema = z.uuid();
 
+/**
+ * Schema for a PATCH body: every field optional and WITHOUT defaults (zod's .partial() keeps
+ * .default() values, which would silently overwrite stored fields that the client did not send),
+ * and at least one field present.
+ */
+export function updateOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
+  const shape: Record<string, z.ZodType> = {};
+  for (const [k, v] of Object.entries(schema.shape)) shape[k] = ((v instanceof z.ZodDefault ? v.unwrap() : v) as z.ZodType).optional();
+  return z.object(shape) as unknown as z.ZodObject<{ [K in keyof S]: z.ZodOptional<S[K] extends z.ZodDefault<infer I> ? I : S[K]> }>;
+}
+const nonEmpty = (v: object) => Object.keys(v).length > 0;
+
 export const slugSchema = z
   .string()
   .trim()
@@ -45,10 +57,7 @@ export const createOrganizationSchema = z.object({
 });
 export type CreateOrganizationInput = z.input<typeof createOrganizationSchema>;
 
-export const updateOrganizationSchema = createOrganizationSchema
-  .omit({ slug: true })
-  .partial()
-  .refine((v) => Object.keys(v).length > 0, 'empty_update');
+export const updateOrganizationSchema = updateOf(createOrganizationSchema.omit({ slug: true })).refine(nonEmpty, 'empty_update');
 
 export const registerSchema = z.object({
   email: emailSchema,
@@ -87,7 +96,7 @@ export const createRoleSchema = z.object({
   description: z.string().trim().max(300).nullable().optional(),
   permissions: z.array(permissionCodeSchema).max(500).default([]),
 });
-export const updateRoleSchema = createRoleSchema.partial().refine((v) => Object.keys(v).length > 0, 'empty_update');
+export const updateRoleSchema = updateOf(createRoleSchema).refine(nonEmpty, 'empty_update');
 
 export const createInvitationSchema = z.object({
   email: emailSchema,
@@ -136,23 +145,32 @@ const legalEntityBase = z.object({
   isDefault: z.boolean().default(false),
 });
 
-type LegalEntityShape = Partial<z.output<typeof legalEntityBase>>;
+type LegalEntityShape = { kind?: string; countryCode?: string; taxId?: string | null; vatPayer?: boolean; vatNumber?: string | null; iban?: string | null };
 
-/** Ukrainian requisites are checked with official check-digit algorithms; other countries are free-form. */
-function checkRequisites(v: LegalEntityShape, ctx: z.RefinementCtx) {
+/**
+ * Ukrainian requisites are checked with official check-digit algorithms; other countries are free-form.
+ * Returns the problems as { path, message } pairs. Used by the schemas and, for partial updates,
+ * by the API on the merged record (an update may change only some of the related fields).
+ */
+export function requisiteIssues(v: LegalEntityShape): { path: string; message: string }[] {
+  const out: { path: string; message: string }[] = [];
   const ua = (v.countryCode ?? 'UA') === 'UA';
-  if (v.taxId) {
+  if (v.taxId && v.kind !== undefined) {
     const ok = !ua || (v.kind === 'fop' ? isValidRnokpp(v.taxId) : isValidEdrpou(v.taxId));
-    if (!ok) ctx.addIssue({ code: 'custom', path: ['taxId'], message: v.kind === 'fop' ? 'rnokpp_invalid' : 'edrpou_invalid' });
+    if (!ok) out.push({ path: 'taxId', message: v.kind === 'fop' ? 'rnokpp_invalid' : 'edrpou_invalid' });
   }
-  if (v.vatPayer && !v.vatNumber) ctx.addIssue({ code: 'custom', path: ['vatNumber'], message: 'vat_number_required' });
-  if (v.vatNumber && ua && !isValidVatNumber(v.vatNumber)) ctx.addIssue({ code: 'custom', path: ['vatNumber'], message: 'vat_number_invalid' });
-  if (v.iban && !isValidIban(v.iban)) ctx.addIssue({ code: 'custom', path: ['iban'], message: 'iban_invalid' });
+  if (v.vatPayer && !v.vatNumber) out.push({ path: 'vatNumber', message: 'vat_number_required' });
+  if (v.vatNumber && ua && !isValidVatNumber(v.vatNumber)) out.push({ path: 'vatNumber', message: 'vat_number_invalid' });
+  if (v.iban && !isValidIban(v.iban)) out.push({ path: 'iban', message: 'iban_invalid' });
+  return out;
+}
+
+function checkRequisites(v: LegalEntityShape, ctx: z.RefinementCtx) {
+  for (const i of requisiteIssues(v)) ctx.addIssue({ code: 'custom', path: [i.path], message: i.message });
 }
 
 export const createLegalEntitySchema = legalEntityBase.superRefine(checkRequisites);
-export const updateLegalEntitySchema = legalEntityBase
-  .partial()
+export const updateLegalEntitySchema = updateOf(legalEntityBase)
   .superRefine(checkRequisites)
   .refine((v) => Object.keys(v).length > 0, 'empty_update');
 
@@ -165,7 +183,7 @@ export const createBranchSchema = z.object({
   address: optText(500),
   phone: z.string().trim().max(32).regex(/^\+?[0-9 ()-]*$/, 'phone_invalid').transform((v) => (v === '' ? null : v)).nullable().optional(),
 });
-export const updateBranchSchema = createBranchSchema.partial().refine((v) => Object.keys(v).length > 0, 'empty_update');
+export const updateBranchSchema = updateOf(createBranchSchema).refine(nonEmpty, 'empty_update');
 
 export const createDepartmentSchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -173,4 +191,4 @@ export const createDepartmentSchema = z.object({
   parentId: uuidSchema.nullable().optional(),
   headMemberId: uuidSchema.nullable().optional(),
 });
-export const updateDepartmentSchema = createDepartmentSchema.partial().refine((v) => Object.keys(v).length > 0, 'empty_update');
+export const updateDepartmentSchema = updateOf(createDepartmentSchema).refine(nonEmpty, 'empty_update');

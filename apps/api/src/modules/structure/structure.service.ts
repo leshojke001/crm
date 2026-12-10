@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { and, count, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
+import { requisiteIssues } from '@crm/shared';
 import type {
   createBranchSchema, createDepartmentSchema, createLegalEntitySchema,
   updateBranchSchema, updateDepartmentSchema, updateLegalEntitySchema,
@@ -55,7 +56,8 @@ export class StructureService {
     const tx = this.db.tx;
     const before = await this.legalEntity(id);
     const merged = { ...before, ...input };
-    if (merged.vatPayer && !merged.vatNumber) throw Errors.badRequest('vat_number_required');
+    const issues = requisiteIssues(merged);
+    if (issues.length) throw Errors.badRequest('validation_failed', issues.map((i) => ({ ...i, code: 'custom' })));
     if (input.taxId !== undefined || input.countryCode !== undefined) await this.assertTaxIdFree(merged.countryCode, merged.taxId, id);
     if (input.isDefault === false && before.isDefault) throw Errors.badRequest('default_legal_entity_required');
     if (input.isDefault && !before.isDefault) await tx.update(legalEntities).set({ isDefault: false }).where(eq(legalEntities.isDefault, true));

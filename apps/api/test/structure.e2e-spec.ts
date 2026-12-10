@@ -93,4 +93,26 @@ describe('Company structure: legal entities, branches, departments', () => {
     const admin = roles.find((r: { systemKey: string }) => r.systemKey === 'admin');
     expect(admin.permissions).toContain('org.structure.manage');
   });
+
+  it('a partial update changes only the fields that were sent', async () => {
+    const co = await register(app, { org: 'Partial Co' });
+    await api(app).patch('/api/v1/organization').set(bearer(co)).send({ baseCurrency: 'EUR', defaultLocale: 'en' }).expect(200);
+    const org = await api(app).patch('/api/v1/organization').set(bearer(co)).send({ name: 'Partial Co 2' }).expect(200);
+    expect(org.body).toMatchObject({ name: 'Partial Co 2', baseCurrency: 'EUR', defaultLocale: 'en' });
+
+    const fop = await api(app).post('/api/v1/legal-entities').set(bearer(co)).send({ kind: 'fop', name: 'ФОП Петренко', currency: 'USD', vatPayer: true, vatNumber: '143605704658' }).expect(201);
+    const renamed = await api(app).patch(`/api/v1/legal-entities/${fop.body.id}`).set(bearer(co)).send({ name: 'ФОП Петренко П.' }).expect(200);
+    expect(renamed.body).toMatchObject({ kind: 'fop', currency: 'USD', vatPayer: true, isDefault: true });
+    // the tax id of a ФОП is checked as РНОКПП even when the kind is not part of the update
+    const bad = await api(app).patch(`/api/v1/legal-entities/${fop.body.id}`).set(bearer(co)).send({ taxId: '14360570' }).expect(400);
+    expect(bad.body.error.details[0].message).toBe('rnokpp_invalid');
+    expect((await api(app).patch(`/api/v1/legal-entities/${fop.body.id}`).set(bearer(co)).send({ vatPayer: false, vatNumber: null }).expect(200)).body.vatPayer).toBe(false);
+
+    const main = await api(app).post('/api/v1/branches').set(bearer(co)).send({ name: 'Головний' }).expect(201);
+    expect((await api(app).patch(`/api/v1/branches/${main.body.id}`).set(bearer(co)).send({ name: 'Центральний' }).expect(200)).body.isMain).toBe(true);
+
+    const role = await api(app).post('/api/v1/roles').set(bearer(co)).send({ name: 'Бухгалтер', permissions: ['org.settings.read', 'audit.log.read'] }).expect(201);
+    const r2 = await api(app).patch(`/api/v1/roles/${role.body.id}`).set(bearer(co)).send({ name: 'Головний бухгалтер' }).expect(200);
+    expect(r2.body.permissions).toEqual(['audit.log.read', 'org.settings.read']);
+  });
 });
