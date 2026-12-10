@@ -1,5 +1,5 @@
 export const en = {
-  app: { name: 'Universal CRM', loading: 'Loading…' },
+  app: { name: 'andQ', loading: 'Loading…' },
   common: {
     save: 'Save', cancel: 'Cancel', create: 'Create', delete: 'Delete', edit: 'Edit', close: 'Close', search: 'Search',
     copy: 'Copy', copied: 'Copied', saved: 'Changes saved', back: 'Back', loadMore: 'Load more', none: '—', optional: 'optional',
@@ -10,7 +10,7 @@ export const en = {
     structure: 'Company structure', profile: 'My profile', logout: 'Sign out', switchOrg: 'Switch organization', newOrg: 'New organization', language: 'Language', menu: 'Menu',
   },
   auth: {
-    loginTitle: 'Sign in', loginSubtitle: 'Welcome back to Universal CRM', email: 'E-mail', password: 'Password',
+    loginTitle: 'Sign in', loginSubtitle: 'Welcome back to andQ', email: 'E-mail', password: 'Password',
     login: 'Sign in', noAccount: 'No account yet?', register: 'Create account', forgot: 'Forgot password?',
     registerTitle: 'Create your account', registerSubtitle: 'Start with your company — you can invite your team later',
     fullName: 'Your name', company: 'Company name', companyHint: 'You will be the owner of this organization',

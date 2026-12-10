@@ -5,7 +5,7 @@ export function Logo({ className = '' }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 font-semibold ${className}`}>
       <img src="/favicon.svg" alt="" className="h-7 w-7" />
-      Universal CRM
+      andQ
     </span>
   );
 }
