@@ -71,22 +71,22 @@ export class CrmController {
   async removeContact(@Param('id', Id) id: string) { await this.contacts.remove(id); }
 
   // ---------------------------------------------------------------- notes & activities
-  @Get('timeline') @RequirePermissions('crm.client.read')
+  @Get('timeline') /* access is checked against the record */
   getTimeline(@Query(new ZodPipe(timelineQuerySchema)) q: O<typeof timelineQuerySchema>) { return this.timeline.list(q); }
 
-  @Post('notes') @RequirePermissions('crm.client.read')
+  @Post('notes') /* access is checked against the record */
   createNote(@Body(new ZodPipe(createNoteSchema)) b: O<typeof createNoteSchema>) { return this.timeline.createNote(b); }
 
-  @Patch('notes/:id') @RequirePermissions('crm.client.read')
+  @Patch('notes/:id') /* access is checked against the record */
   updateNote(@Param('id', Id) id: string, @Body(new ZodPipe(updateNoteSchema)) b: O<typeof updateNoteSchema>) { return this.timeline.updateNote(id, b); }
 
-  @Delete('notes/:id') @RequirePermissions('crm.client.read') @HttpCode(204)
+  @Delete('notes/:id') /* access is checked against the record */ @HttpCode(204)
   async removeNote(@Param('id', Id) id: string) { await this.timeline.removeNote(id); }
 
-  @Post('activities') @RequirePermissions('crm.client.read')
+  @Post('activities') /* access is checked against the record */
   createActivity(@Body(new ZodPipe(createActivitySchema)) b: O<typeof createActivitySchema>) { return this.timeline.createActivity(b); }
 
-  @Delete('activities/:id') @RequirePermissions('crm.client.read') @HttpCode(204)
+  @Delete('activities/:id') /* access is checked against the record */ @HttpCode(204)
   async removeActivity(@Param('id', Id) id: string) { await this.timeline.removeActivity(id); }
 
   // ---------------------------------------------------------------- tags & custom fields

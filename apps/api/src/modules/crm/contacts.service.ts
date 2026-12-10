@@ -106,7 +106,7 @@ export class ContactsService {
 
   async update(id: string, input: z.output<typeof updateContactSchema>) {
     const tx = this.db.tx;
-    const current = await requireClient(this.db, 'contact', id, 'update');
+    await requireClient(this.db, 'contact', id, 'update');
     const [before] = await tx.select().from(contacts).where(eq(contacts.id, id));
     const { tagIds, customFields, ...data } = input;
     if (data.ownerId) await assertActiveMember(this.db, data.ownerId);
@@ -114,7 +114,7 @@ export class ContactsService {
     if (!(merged.firstName || merged.lastName || merged.email || merged.phone)) throw Errors.badRequest('contact_name_required');
     const patch: Partial<typeof contacts.$inferInsert> = { ...data };
     if (data.consentMarketing !== undefined && data.consentMarketing !== before!.consentMarketing) patch.consentAt = data.consentMarketing ? new Date() : null;
-    if (customFields !== undefined) patch.customFields = await this.fields.apply('contact', customFields, current.customFields);
+    if (customFields !== undefined) patch.customFields = await this.fields.apply('contact', customFields, before!.customFields);
     const [after] = Object.keys(patch).length ? await tx.update(contacts).set(patch).where(eq(contacts.id, id)).returning() : [before];
     const changes: Record<string, unknown> = diff(before!, after!, AUDITED);
     if (customFields !== undefined) Object.assign(changes, diff({ customFields: before!.customFields }, { customFields: after!.customFields }, ['customFields']));

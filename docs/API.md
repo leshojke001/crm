@@ -82,15 +82,46 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 | GET | `/contacts?q=&tagId=&ownerId=&companyId=&sort=&page=&limit=` | Поиск по ФИО (несколько слов в любом порядке), e-mail, телефону. |
 | POST | `/contacts` | `{firstName?, lastName?, middleName?, email?, phone?, position?, birthday?, description?, consentMarketing?, ownerId?, tagIds?, customFields?, companyId?, companyRole?}`; нужно хотя бы имя, фамилия, e-mail или телефон. Дата согласия на рассылки фиксируется автоматически. |
 | GET / PATCH / DELETE | `/contacts/:id` | Карточка с компаниями, где работает контакт. |
-| GET | `/timeline?companyId=\|contactId=&limit=&before=` | `{pinned[], items[], nextBefore}` — заметки и взаимодействия, от новых к старым. |
-| POST | `/notes` | `{companyId\|contactId, body, isPinned?}` — нужно право изменения записи. |
+| GET | `/timeline?companyId=\|contactId=\|dealId=&limit=&before=` | `{pinned[], items[], nextBefore}` — заметки и взаимодействия, от новых к старым. |
+| POST | `/notes` | `{companyId\|contactId\|dealId, body, isPinned?}` — нужно право изменения записи. |
 | PATCH / DELETE | `/notes/:id` | Текст меняет только автор; закрепить может любой с правом изменения записи; удалить — автор или тот, кто может удалить запись. |
-| POST | `/activities` | `{companyId\|contactId, kind: call\|email\|meeting\|message\|visit, direction?, subject?, body?, occurredAt?, durationMin?}`. |
+| POST | `/activities` | `{companyId\|contactId\|dealId, kind: call\|email\|meeting\|message\|visit, direction?, subject?, body?, occurredAt?, durationMin?}`. |
 | DELETE | `/activities/:id` | Автор или тот, кто может удалить запись. |
 | GET / POST | `/tags` | `{name, color}`; в списке — `usage`. |
 | PATCH / DELETE | `/tags/:id` | Удаление снимает тег со всех записей. |
 | GET / POST | `/custom-fields?entityType=company\|contact` | `{entityType, key, label, dataType: text\|number\|date\|bool\|select\|url, options?, isRequired?, sortOrder?}`. Значения передаются в `customFields: {key: value}` записи; неизвестные ключи и неверные типы отклоняются, пустое значение удаляет поле. |
 | PATCH / DELETE | `/custom-fields/:id` | Меняются только название, варианты, обязательность, порядок. Удаление стирает значения из всех записей. |
+
+## Сделки и воронки
+
+Права: `crm.deal.read` / `update` / `delete` — в пределах области видимости роли (по ответственному), `crm.deal.create` —
+создание, `crm.pipeline.manage` — настройка воронок. Каждая организация при создании получает воронку «Продажі»
+(«Sales») с этапами Новий → Кваліфікація → Пропозиція → Переговори → Успішно / Програно.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/pipelines` | Воронки с этапами (`kind: open\|won\|lost`, `probability`, `color`, `dealCount`); основная — первой. |
+| POST | `/pipelines` | `{name, currency?, isDefault?, stages: [{id?, name, kind, probability?, color}]}` — 3–20 этапов в нужном порядке, ровно один `won`, один `lost`, хотя бы один `open`, имена различаются. |
+| PATCH / DELETE | `/pipelines/:id` | Список этапов заменяется целиком: этапы без `id` создаются, отсутствующие удаляются (`stage_in_use`, если на этапе есть сделки); тип этапа со сделками не меняется (`stage_kind_locked`). Основную воронку удалить нельзя (`default_pipeline_required`), воронку со сделками — тоже (`pipeline_in_use`). |
+| GET | `/deals?q=&pipelineId=&stageId=&status=open\|won\|lost&ownerId=&companyId=&contactId=&tagId=&sort=&page=&limit=` | `{items[], total, page, limit}`; поиск по названию сделки и компании; `sort`: `created`, `amount`, `close`, `updated` (с `-` — по убыванию). |
+| GET | `/deals/board?pipelineId=&q=&ownerId=` | Канбан: этапы с количеством, суммами по валютам и до 100 последних сделок на этап. |
+| POST | `/deals` | `{title, pipelineId?, stageId?, companyId?, contactId?, amount?, currency?, expectedCloseDate?, source?, description?, ownerId?, tagIds?}`. По умолчанию — основная воронка, первый открытый этап, валюта воронки или организации, ответственный — создатель. `amount` — число или строка `"125000,50"`. |
+| GET / PATCH / DELETE | `/deals/:id` | Карточка с историей этапов, `canEdit`, `canDelete`. PATCH не меняет этап (для этого `move`). Удаление мягкое. |
+| POST | `/deals/:id/move` | `{stageId, lostReason?}` — этап той же или другой воронки. Этап `won`/`lost` закрывает сделку (`closedAt`), возврат на открытый этап — открывает снова. Каждое перемещение пишется в историю и журнал (`deal.moved/won/lost`). |
+
+## Задачи и напоминания
+
+Права: `task.task.read` / `update` / `delete` — в пределах области видимости роли, где «своей» считается задача, в
+которой сотрудник исполнитель **или** автор; `task.task.create` — создание. Задачу можно привязать к компании, контакту
+и/или сделке (нужен доступ к ним).
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/tasks?assigneeId=me\|none\|<id>&createdBy=me&status=active\|open\|done\|canceled&due=overdue\|today\|week\|none&companyId=&contactId=&dealId=&q=&page=&limit=` | По умолчанию активные. «Сегодня» и «неделя» считаются в часовом поясе организации. В строке — `overdue`, имена, связи, `canEdit`, `canDelete`. |
+| POST | `/tasks` | `{title, description?, priority: 1\|2\|3, dueAt?, remindAt?, assigneeId?, companyId?, contactId?, dealId?}`; даты — ISO 8601 с часовым поясом. По умолчанию исполнитель — создатель. |
+| GET / PATCH / DELETE | `/tasks/:id` | PATCH дополнительно принимает `status: open\|done\|canceled` (фиксирует `completedAt`). Изменение `remindAt` снова включает напоминание. |
+| GET | `/tasks/reminders` | Для текущего сотрудника, без отдельного права: `{reminders[] (наступившие и не скрытые), overdue, today}`. Веб опрашивает раз в минуту. |
+| POST | `/tasks/:id/dismiss-reminder` | Скрыть напоминание (только исполнитель); задача остаётся открытой. |
 
 ## Роли и права
 

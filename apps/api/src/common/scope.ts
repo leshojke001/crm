@@ -17,12 +17,13 @@ export function scopeOf(code: string): Scope | null {
  * A member without a department / branch falls back to 'own'. Returns undefined for 'all'.
  * Records without a responsible employee are visible only with scope 'all'.
  */
-export function scopeCondition(code: string, ownerCol: AnyPgColumn): SQL | undefined {
+export function scopeCondition(code: string, ownerCol: AnyPgColumn, ...alsoMine: AnyPgColumn[]): SQL | undefined {
   const m = currentMember();
   const scope = scopeOf(code);
   if (scope === null) return sql`false`;
   if (scope === 'all') return undefined;
-  const own = eq(ownerCol, m.id);
+  // e.g. a task is also the creator's own
+  const own = alsoMine.length ? sql`(${sql.join([eq(ownerCol, m.id), ...alsoMine.map((c) => eq(c, m.id))], sql` OR `)})` : eq(ownerCol, m.id);
   if (scope === 'department' && m.departmentId) {
     return sql`(${own} OR ${ownerCol} IN (
       WITH RECURSIVE d AS (

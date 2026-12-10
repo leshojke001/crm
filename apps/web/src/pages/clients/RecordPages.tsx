@@ -14,6 +14,8 @@ import type { Company, Contact, ContactRow, Page } from '@/lib/types';
 import { contactName, CustomFieldList, InfoRow, TagBadge, useFields } from './common';
 import { CompanyDialog, ContactDialog } from './forms';
 import { Timeline } from './Timeline';
+import { DealsSection } from '../deals/common';
+import { TasksSection } from '../tasks/common';
 
 function useRecord<T>(kind: 'companies' | 'contacts') {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -135,6 +137,8 @@ export function CompanyPage() {
               </ul>
             )}
           </Card>
+          <DealsSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
+          <TasksSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
         </div>
         <div className="lg:col-span-3"><Timeline refKey="companyId" id={id} canWrite={c.canEdit} /></div>
       </div>
@@ -205,7 +209,8 @@ export function ContactPage() {
       </Header>
       {!c.canEdit && <Alert tone="info" className="mb-4">{t('clients.readOnly')}</Alert>}
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="h-fit p-5 lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+        <Card className="h-fit p-5">
           <dl className="divide-y divide-slate-50">
             {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}</InfoRow>}
             {c.email && <InfoRow label={t('clients.email')}>{link(`mailto:${c.email}`, c.email)}</InfoRow>}
@@ -224,6 +229,9 @@ export function ContactPage() {
           </dl>
           {c.description && <p className="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-sm text-slate-700">{c.description}</p>}
         </Card>
+        <DealsSection filter="contactId" preset={{ contact: { id, label: name }, ...(c.companies[0] && { company: { id: c.companies[0].id, label: c.companies[0].name } }) }} canCreate />
+        <TasksSection filter="contactId" preset={{ contact: { id, label: name } }} canCreate />
+        </div>
         <div className="lg:col-span-3"><Timeline refKey="contactId" id={id} canWrite={c.canEdit} /></div>
       </div>
       {editing && <ContactDialog item={c} onClose={() => setEditing(false)} />}

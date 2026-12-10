@@ -152,3 +152,31 @@ export interface TimelineEntry {
   body: string | null; isPinned?: boolean; kind?: string; direction?: 'in' | 'out' | null; subject?: string | null; durationMin?: number | null;
 }
 export interface Timeline { pinned: TimelineEntry[]; items: TimelineEntry[]; nextBefore: string | null }
+
+export type StageKind = 'open' | 'won' | 'lost';
+export interface Stage { id: string; name: string; kind: StageKind; probability: number | null; color: string; sortOrder: number; dealCount: number }
+export interface Pipeline { id: string; name: string; currency: string | null; isDefault: boolean; stages: Stage[] }
+
+export interface DealRow {
+  id: string; title: string; pipelineId: string; stageId: string; status: StageKind; amount: number | null; currency: string;
+  expectedCloseDate: string | null; closedAt: string | null; companyId: string | null; companyName: string | null;
+  contactId: string | null; contactName: string | null; ownerId: string | null; ownerName: string | null;
+  stage: { id: string; name: string; kind: StageKind; color: string } | null; tags: TagRef[]; stageChangedAt: string; createdAt: string; updatedAt: string;
+}
+export interface Deal extends DealRow {
+  source: string | null; description: string | null; lostReason: string | null; createdByName: string | null;
+  history: { at: string; from: string | null; to: string | null; by: string | null }[]; canEdit: boolean; canDelete: boolean;
+}
+export interface Board {
+  pipeline: { id: string; name: string; currency: string | null };
+  stages: { id: string; name: string; kind: StageKind; color: string; probability: number | null; count: number; sums: { currency: string; amount: number }[]; deals: DealRow[] }[];
+}
+
+export interface Task {
+  id: string; title: string; description: string | null; status: 'open' | 'done' | 'canceled'; priority: number;
+  dueAt: string | null; remindAt: string | null; completedAt: string | null; overdue: boolean;
+  assigneeId: string | null; assigneeName: string | null; createdBy: string | null; createdByName: string | null;
+  company: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; deal: { id: string; title: string | null } | null;
+  canEdit: boolean; canDelete: boolean; createdAt: string;
+}
+export interface Reminders { reminders: Task[]; overdue: number; today: number }

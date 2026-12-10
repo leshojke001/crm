@@ -18,6 +18,10 @@ import { StructurePage } from '@/pages/StructurePage';
 import { ClientsPage } from '@/pages/clients/ClientsPage';
 import { CrmSettingsPage } from '@/pages/clients/CrmSettingsPage';
 import { CompanyPage, ContactPage } from '@/pages/clients/RecordPages';
+import { DealPage } from '@/pages/deals/DealPage';
+import { DealsPage } from '@/pages/deals/DealsPage';
+import { PipelinesPage } from '@/pages/deals/PipelinesPage';
+import { TasksPage } from '@/pages/tasks/TasksPage';
 import { OrganizationSettingsPage } from '@/pages/settings/OrganizationSettingsPage';
 import { ProfilePage } from '@/pages/settings/ProfilePage';
 import { TeamPage } from '@/pages/team/TeamPage';
@@ -59,6 +63,10 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/clients/settings', component: guarded('crm.settings.manage', CrmSettingsPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/companies/$id', component: guarded('crm.client.read', CompanyPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/contacts/$id', component: guarded('crm.client.read', ContactPage) }),
+    createRoute({ getParentRoute: () => app, path: '/deals', component: guarded('crm.deal.read', DealsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/deals/pipelines', component: guarded('crm.pipeline.manage', PipelinesPage) }),
+    createRoute({ getParentRoute: () => app, path: '/deals/$id', component: guarded('crm.deal.read', DealPage) }),
+    createRoute({ getParentRoute: () => app, path: '/tasks', component: guarded('task.task.read', TasksPage) }),
     createRoute({ getParentRoute: () => app, path: '/team', component: guarded('team.member.read', TeamPage) }),
     createRoute({ getParentRoute: () => app, path: '/structure', component: guarded('org.settings.read', StructurePage) }),
     createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
