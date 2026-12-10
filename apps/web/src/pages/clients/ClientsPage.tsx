@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Search, Settings2 } from 'lucide-react';
+import { Plus, Search, Settings2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -106,6 +106,7 @@ export function ClientsPage() {
     <>
       <PageHeader title={t('clients.title')} subtitle={t('clients.subtitle')} actions={<>
         {can('crm.settings.manage') && <Button variant="ghost" onClick={() => void navigate({ to: '/clients/settings' })}><Settings2 className="h-4 w-4" />{t('clients.settings')}</Button>}
+        {can('crm.client.import') && can('crm.client.create') && <Button variant="ghost" onClick={() => void navigate({ to: '/clients/import' })}><Upload className="h-4 w-4" />{t('import.open')}</Button>}
         {can('crm.client.create') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{tab === 'companies' ? t('clients.addCompany') : t('clients.addContact')}</Button>}
       </>} />
       <Tabs<Tab> value={tab} onChange={(v) => { setQ(''); void navigate({ to: '/clients', search: { tab: v }, replace: true }); }} tabs={[

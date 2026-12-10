@@ -9,9 +9,11 @@ import { DealsService } from './deals.service';
 import { PipelinesService } from './pipelines.service';
 import { SalesController } from './sales.controller';
 import { TasksService } from './tasks.service';
+import { ImportController } from './import.controller';
+import { ImportService } from './import.service';
 
 @Module({
-  controllers: [CrmController, SalesController],
-  providers: [CompaniesService, ContactsService, CustomFieldsService, TagsService, TimelineService, PipelinesService, DealsService, TasksService],
+  controllers: [CrmController, SalesController, ImportController],
+  providers: [CompaniesService, ContactsService, CustomFieldsService, TagsService, TimelineService, PipelinesService, DealsService, TasksService, ImportService],
 })
 export class CrmModule {}

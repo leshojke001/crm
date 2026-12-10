@@ -17,6 +17,7 @@ export const PERMISSIONS = {
   'crm.client.create': { module: 'crm' },
   'crm.client.update': { module: 'crm', scoped: true },
   'crm.client.delete': { module: 'crm', scoped: true },
+  'crm.client.import': { module: 'crm' },
   'crm.settings.manage': { module: 'crm' },
   'crm.deal.read': { module: 'sales', scoped: true },
   'crm.deal.create': { module: 'sales' },

@@ -277,6 +277,7 @@ export const companies = app.table('companies', {
   customFields: jsonb('custom_fields').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
+  importId: uuid('import_id'),
   deletedAt: ts('deleted_at'),
 }, pk);
 
@@ -298,6 +299,7 @@ export const contacts = app.table('contacts', {
   customFields: jsonb('custom_fields').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
+  importId: uuid('import_id'),
   deletedAt: ts('deleted_at'),
 }, pk);
 
@@ -435,4 +437,25 @@ export const tasks = app.table('tasks', {
   dealId: uuid('deal_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const importJobs = app.table('import_jobs', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  entity: text('entity').$type<'company' | 'contact'>().notNull(),
+  fileName: text('file_name').notNull(),
+  status: text('status').$type<'running' | 'completed' | 'undone'>().notNull().default('running'),
+  duplicates: text('duplicates').$type<'skip' | 'update' | 'create'>().notNull(),
+  options: jsonb('options').$type<Record<string, unknown>>().notNull().default({}),
+  totalRows: integer('total_rows').notNull().default(0),
+  created: integer('created').notNull().default(0),
+  updated: integer('updated').notNull().default(0),
+  skipped: integer('skipped').notNull().default(0),
+  failed: integer('failed').notNull().default(0),
+  errors: jsonb('errors').$type<{ n: number; errors: Record<string, string> }[]>().notNull().default([]),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  finishedAt: ts('finished_at'),
+  undoneAt: ts('undone_at'),
+  undoneBy: uuid('undone_by'),
 }, pk);
