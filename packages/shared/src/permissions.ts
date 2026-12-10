@@ -45,8 +45,8 @@ export const SYSTEM_ROLES = {
   admin: { permissions: PERMISSION_CODES, scopes: {} as Partial<Record<PermissionCode, Scope>> },
   employee: {
     permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update'] as PermissionCode[],
-    /** Employees see and edit only the clients they are responsible for. */
-    scopes: { 'crm.client.read': 'own', 'crm.client.update': 'own' } as Partial<Record<PermissionCode, Scope>>,
+    /** Employees work with all clients; narrower scopes (own / department / branch) are set per role when needed. */
+    scopes: {} as Partial<Record<PermissionCode, Scope>>,
   },
 } as const;
 export type SystemRoleKey = keyof typeof SYSTEM_ROLES;

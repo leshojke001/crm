@@ -37,7 +37,7 @@ describe('Team: invitations, members, roles', () => {
     const me = (await api(app).get('/api/v1/me').set(bearer(emp)).expect(200)).body;
     expect(me.user.emailVerified).toBe(true); // proven by the invitation link
     expect(me.current.permissions).toEqual(['crm.client.create', 'crm.client.read', 'crm.client.update', 'org.settings.read', 'team.member.read', 'team.role.read']);
-    expect(me.current.scopes).toEqual({ 'crm.client.read': 'own', 'crm.client.update': 'own' });
+    expect(me.current.scopes).toEqual({ 'crm.client.read': 'all', 'crm.client.update': 'all' });
     const members = (await api(app).get('/api/v1/members').set(bearer(emp)).expect(200)).body;
     expect(members.find((m: { id: string }) => m.id === emp.memberId)).toMatchObject({ position: 'Manager', status: 'active' });
     // no rights to invite, change members, roles or settings, or read the audit log

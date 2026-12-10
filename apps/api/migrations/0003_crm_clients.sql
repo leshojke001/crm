@@ -195,14 +195,14 @@ INSERT INTO platform.permissions (code, module, description) VALUES
   ('crm.client.delete',   'crm', 'Delete companies and contacts (scoped)'),
   ('crm.settings.manage', 'crm', 'Manage tags and custom fields');
 
--- Existing organizations: employees work with the clients they are responsible for.
+-- Existing organizations: employees work with all clients (scopes can be narrowed per role).
 -- The migration owner is subject to FORCE RLS, so lift it for this one statement.
 ALTER TABLE app.roles NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE app.role_permissions NO FORCE ROW LEVEL SECURITY;
 INSERT INTO app.role_permissions (tenant_id, role_id, permission_code, scope)
 SELECT r.tenant_id, r.id, p.code, p.scope
 FROM app.roles r
-CROSS JOIN (VALUES ('crm.client.read', 'own'), ('crm.client.create', 'all'), ('crm.client.update', 'own')) AS p(code, scope)
+CROSS JOIN (VALUES ('crm.client.read', 'all'), ('crm.client.create', 'all'), ('crm.client.update', 'all')) AS p(code, scope)
 WHERE r.system_key = 'employee'
 ON CONFLICT DO NOTHING;
 ALTER TABLE app.roles FORCE ROW LEVEL SECURITY;

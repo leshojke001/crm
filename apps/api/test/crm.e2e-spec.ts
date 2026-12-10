@@ -108,9 +108,22 @@ describe('CRM clients: companies, contacts, tags, custom fields, timeline, scope
     expect((await api(app).get(`${V}/timeline?companyId=${company.id}`).set(bearer(owner))).body.items).toEqual([]);
   });
 
-  it('employees see and edit only their own clients; scopes are configurable per role', async () => {
+  it('by default employees see all clients', async () => {
     const emp = await addMember(app, owner, [roleId('employee')]);
-    const emp2 = await addMember(app, owner, [roleId('employee')]);
+    const all = (await api(app).get(`${V}/companies`).set(bearer(emp))).body;
+    expect(all.total).toBe(4);
+    const [foreign] = all.items;
+    const card = (await api(app).get(`${V}/companies/${foreign.id}`).set(bearer(emp)).expect(200)).body;
+    expect(card).toMatchObject({ canEdit: true, canDelete: false });
+  });
+
+  it('a role limited to own clients sees and edits only them; scopes are configurable per role', async () => {
+    const own = await api(app).post(`${V}/roles`).set(bearer(owner)).send({
+      name: 'Менеджер (свої клієнти)', permissions: ['crm.client.read', 'crm.client.create', 'crm.client.update', 'team.member.read'],
+      scopes: { 'crm.client.read': 'own', 'crm.client.update': 'own' },
+    }).expect(201);
+    const emp = await addMember(app, owner, [own.body.id]);
+    const emp2 = await addMember(app, owner, [own.body.id]);
     // employees create clients that become theirs
     const mine = await api(app).post(`${V}/companies`).set(bearer(emp)).send({ name: 'Клієнт працівника', customFields: { segment: 'Опт' } }).expect(201);
     expect(mine.body.ownerId).toBe(emp.memberId);
