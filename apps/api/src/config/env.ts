@@ -24,7 +24,7 @@ const envSchema = z
     /** smtp: send via SMTP_URL; log: print e-mails to the API log (development only); memory: keep in memory (tests only). */
     MAIL_TRANSPORT: z.enum(['smtp', 'log', 'memory']).default('log'),
     SMTP_URL: z.string().optional(),
-    MAIL_FROM: z.string().default('Universal CRM <no-reply@localhost>'),
+    MAIL_FROM: z.string().default('andQ <no-reply@localhost>'),
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().positive().default(10),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),

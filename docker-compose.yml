@@ -2,7 +2,7 @@
 #   cp .env.example .env   # then set JWT_SECRET and passwords
 #   docker compose up --build
 # Web: http://localhost:8080   E-mails: http://localhost:8025
-name: universal-crm
+name: andq
 
 services:
   db:
@@ -28,7 +28,7 @@ services:
 
   migrate:
     build: { context: ., dockerfile: apps/api/Dockerfile }
-    image: universal-crm-api
+    image: andq-api
     command: ["node", "dist/src/db/migrate.cli.js"]
     environment:
       DATABASE_MIGRATOR_URL: postgres://crm_owner:${POSTGRES_PASSWORD}@db:5432/crm
@@ -39,7 +39,7 @@ services:
     restart: "no"
 
   api:
-    image: universal-crm-api
+    image: andq-api
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://crm_api:${API_DB_PASSWORD}@db:5432/crm
@@ -51,7 +51,7 @@ services:
       TRUST_PROXY: "true"
       MAIL_TRANSPORT: smtp
       SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
-      MAIL_FROM: ${MAIL_FROM:-Universal CRM <no-reply@localhost>}
+      MAIL_FROM: ${MAIL_FROM:-andQ <no-reply@localhost>}
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

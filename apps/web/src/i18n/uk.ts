@@ -1,7 +1,7 @@
 import type { Dict } from './en';
 
 export const uk: Dict = {
-  app: { name: 'Universal CRM', loading: 'Завантаження…' },
+  app: { name: 'andQ', loading: 'Завантаження…' },
   common: {
     save: 'Зберегти', cancel: 'Скасувати', create: 'Створити', delete: 'Видалити', edit: 'Редагувати', close: 'Закрити', search: 'Пошук',
     copy: 'Копіювати', copied: 'Скопійовано', saved: 'Зміни збережено', back: 'Назад', loadMore: 'Показати ще', none: '—', optional: 'необовʼязково',
@@ -12,7 +12,7 @@ export const uk: Dict = {
     structure: 'Структура компанії', profile: 'Мій профіль', logout: 'Вийти', switchOrg: 'Змінити організацію', newOrg: 'Нова організація', language: 'Мова', menu: 'Меню',
   },
   auth: {
-    loginTitle: 'Вхід', loginSubtitle: 'Раді бачити вас знову в Universal CRM', email: 'Електронна пошта', password: 'Пароль',
+    loginTitle: 'Вхід', loginSubtitle: 'Раді бачити вас знову в andQ', email: 'Електронна пошта', password: 'Пароль',
     login: 'Увійти', noAccount: 'Ще немає акаунта?', register: 'Створити акаунт', forgot: 'Забули пароль?',
     registerTitle: 'Створення акаунта', registerSubtitle: 'Почніть зі своєї компанії — команду можна запросити пізніше',
     fullName: 'Ваше імʼя', company: 'Назва компанії', companyHint: 'Ви станете власником цієї організації',
