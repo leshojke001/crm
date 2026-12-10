@@ -123,6 +123,24 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 | GET | `/tasks/reminders` | Для текущего сотрудника, без отдельного права: `{reminders[] (наступившие и не скрытые), overdue, today}`. Веб опрашивает раз в минуту. |
 | POST | `/tasks/:id/dismiss-reminder` | Скрыть напоминание (только исполнитель); задача остаётся открытой. |
 
+## Импорт клиентов
+
+Права: `crm.client.import` и `crm.client.create`. Файл читает браузер; API получает строки, где колонки уже
+сопоставлены с полями: `{n, values: {field: "текст"}}` (`n` — номер строки в файле для отчёта). Поля компаний:
+`name, legalName, taxId, kind, industry, website, email, phone, address, description, currency, paymentTermsDays, tags, owner`;
+контактов: `fullName, lastName, firstName, middleName, email, phone, position, birthday, company, companyRole, description,
+consentMarketing, tags, owner`; дополнительные поля — `cf.<key>`. Даты: `ДД.ММ.РРРР` или `РРРР-ММ-ДД`; да/нет: `так/ні,
+yes/no, 1/0`; теги через запятую; `owner` — e-mail или имя сотрудника.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | `/imports/preview` | `{entity: company\|contact, duplicates: skip\|update\|create, tagIds?, ownerId?, createCompanies?, rows[≤500]}` → `{results: [{n, status: created\|updated\|skipped\|failed, errors?, duplicateOf?}]}`. Ничего не записывает. |
+| POST | `/imports` | Те же настройки + `{fileName, totalRows, mapping?}` → задание импорта (`status: running`). |
+| POST | `/imports/:id/rows` | `{rows[≤500]}` → результаты по строкам. Каждая строка выполняется в своей точке сохранения: ошибка одной строки не отменяет другие. Продолжать может только автор задания. |
+| POST | `/imports/:id/finish` | Завершить: итоги `created/updated/skipped/failed` и первые 500 ошибок. |
+| GET | `/imports`, `/imports/:id` | История (последние 50) и одно задание. |
+| POST | `/imports/:id/undo` | Мягко удалить записи, созданные импортом (и компании, созданные для контактов); обновлённые записи не откатываются. |
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |

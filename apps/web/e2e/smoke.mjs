@@ -202,6 +202,26 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.locator('li', { hasText: 'Надіслати КП' }).getByRole('checkbox').click();
   await p.waitForSelector('text=Задач тут немає');
 
+  // 6d. import companies from a CSV file: mapping is suggested, duplicates skipped, bad rows reported
+  await p.getByRole('link', { name: 'Клієнти' }).first().click();
+  await p.getByRole('button', { name: 'Імпорт' }).click();
+  await p.getByLabel('Файл').setInputFiles({
+    name: 'clients.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Назва;ЄДРПОУ;Телефон;Теги\nТОВ Бета;;+380 50 111 22 33;VIP\nТОВ Альфа Трейд;14360570;;\nX;;;\n'),
+  });
+  await p.waitForSelector('text=clients.csv');
+  if ((await p.getByLabel('Назва', { exact: true }).inputValue()) !== 'name') throw new Error('column mapping was not suggested');
+  await p.getByRole('button', { name: 'Перевірити' }).click();
+  await p.waitForSelector('text=Нових: 1');
+  await p.waitForSelector('text=Пропустити: 1');
+  await p.waitForSelector('text=З помилками: 1');
+  await p.getByRole('button', { name: 'Імпортувати 3 рядків' }).click();
+  await p.waitForSelector('text=Імпорт завершено');
+  await p.waitForSelector('text=Створено: 1');
+  await shot(p, '10-import');
+  await p.getByRole('link', { name: 'До клієнтів' }).click();
+  await p.waitForSelector('td:has-text("ТОВ Бета")');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

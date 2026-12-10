@@ -17,6 +17,7 @@ import { RolesPage } from '@/pages/RolesPage';
 import { StructurePage } from '@/pages/StructurePage';
 import { ClientsPage } from '@/pages/clients/ClientsPage';
 import { CrmSettingsPage } from '@/pages/clients/CrmSettingsPage';
+import { ImportPage } from '@/pages/clients/ImportPage';
 import { CompanyPage, ContactPage } from '@/pages/clients/RecordPages';
 import { DealPage } from '@/pages/deals/DealPage';
 import { DealsPage } from '@/pages/deals/DealsPage';
@@ -60,6 +61,7 @@ const routes = [
   app.addChildren([
     createRoute({ getParentRoute: () => app, path: '/', component: DashboardPage }),
     createRoute({ getParentRoute: () => app, path: '/clients', component: guarded('crm.client.read', ClientsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/clients/import', component: guarded('crm.client.import', ImportPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/settings', component: guarded('crm.settings.manage', CrmSettingsPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/companies/$id', component: guarded('crm.client.read', CompanyPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/contacts/$id', component: guarded('crm.client.read', ContactPage) }),
