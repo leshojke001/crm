@@ -61,13 +61,13 @@ export class MembersService {
     if (touchesAccess && target.id === actor.id) throw Errors.forbidden('cannot_modify_self');
     // Nobody may manage a member who is more powerful than themselves, or hand out more than they hold.
     if (!actor.isOwner && target.id !== actor.id) {
-      this.access.assertCanGrant(actor, await this.access.permissionsOfRoles(target.roles.map((r) => r.id)));
+      this.access.assertCanGrant(actor, await this.access.grantsOfRoles(target.roles.map((r) => r.id)));
     }
     const tx = this.db.tx;
     const changes: Record<string, unknown> = {};
     if (input.roleIds) {
       const roleIds = [...new Set(input.roleIds)];
-      this.access.assertCanGrant(actor, await this.access.permissionsOfRoles(roleIds));
+      this.access.assertCanGrant(actor, await this.access.grantsOfRoles(roleIds));
       await tx.delete(memberRoles).where(eq(memberRoles.memberId, id));
       if (roleIds.length) await tx.insert(memberRoles).values(roleIds.map((roleId) => ({ tenantId: actor.tenantId, memberId: id, roleId })));
       const names = roleIds.length ? await tx.select({ name: roles.name }).from(roles).where(inArray(roles.id, roleIds)) : [];

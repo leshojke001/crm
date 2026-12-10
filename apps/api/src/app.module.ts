@@ -16,6 +16,7 @@ import { MembersModule } from './modules/members/members.module';
 import { OrganizationsModule } from './modules/organizations/organizations.module';
 import { RolesModule } from './modules/roles/roles.module';
 import { StructureModule } from './modules/structure/structure.module';
+import { CrmModule } from './modules/crm/crm.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -30,6 +31,7 @@ import { UsersModule } from './modules/users/users.module';
     OrganizationsModule,
     UsersModule,
     StructureModule,
+    CrmModule,
     MembersModule,
     InvitationsModule,
   ],

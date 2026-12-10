@@ -36,7 +36,9 @@ export class OrganizationsService {
     const [admin] = await tx.insert(roles).values({ tenantId, name: 'Administrator', systemKey: 'admin' }).returning({ id: roles.id });
     const [employee] = await tx.insert(roles).values({ tenantId, name: 'Employee', systemKey: 'employee' }).returning({ id: roles.id });
     await tx.insert(rolePermissions).values(
-      SYSTEM_ROLES.employee.permissions.map((permissionCode) => ({ tenantId, roleId: employee!.id, permissionCode })),
+      SYSTEM_ROLES.employee.permissions.map((permissionCode) => ({
+        tenantId, roleId: employee!.id, permissionCode, scope: SYSTEM_ROLES.employee.scopes[permissionCode] ?? 'all',
+      })),
     );
     const [owner] = await tx.insert(members)
       .values({ tenantId, userId, status: 'active', isOwner: true, joinedAt: new Date() })

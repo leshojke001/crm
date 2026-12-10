@@ -115,6 +115,53 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
   await p.waitForSelector('text=Головний офіс / Відділ продажів');
 
+  // 6b. clients: tag and custom field, company with validation, contact person, note and call, search
+  await p.getByRole('link', { name: 'Клієнти' }).first().click();
+  await p.waitForSelector('text=Компаній ще немає');
+  await p.getByRole('button', { name: 'Теги та поля' }).click();
+  await p.getByRole('button', { name: 'Новий тег' }).click();
+  await p.getByRole('dialog').getByLabel('Назва тегу').fill('VIP');
+  await p.getByRole('dialog').getByRole('button', { name: 'Зберегти' }).click();
+  await p.getByRole('button', { name: 'Нове поле' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва поля').fill('Segment');
+  await d.getByLabel('Тип').selectOption('select');
+  await d.getByLabel('Варіанти').fill('Опт\nРоздріб');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('li:has-text("Segment")');
+  await p.getByRole('link', { name: 'До списку клієнтів' }).click();
+  await p.getByRole('button', { name: 'Нова компанія' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва компанії').fill('ТОВ Альфа Трейд');
+  await d.getByLabel(/ЄДРПОУ \/ РНОКПП/).fill('12345670');
+  await d.getByLabel('Телефон').fill('+380 44 222 33 44');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await d.getByText('Некоректний код ЄДРПОУ').waitFor();
+  await d.getByLabel(/ЄДРПОУ \/ РНОКПП/).fill('14360570');
+  await d.getByLabel(/Segment/).selectOption('Опт');
+  await d.getByRole('button', { name: 'VIP' }).click();
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("ТОВ Альфа Трейд")');
+  await p.getByRole('button', { name: 'Додати', exact: true }).click(); // new contact person from the company card
+  d = p.getByRole('dialog');
+  await d.getByLabel(/Прізвище/).fill('Шевченко');
+  await d.getByLabel(/Імʼя/).fill('Ірина');
+  await d.getByLabel(/Роль у компанії/).fill('Директор');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('a:has-text("Шевченко Ірина")');
+  await p.getByPlaceholder('Напишіть нотатку…').fill('Хочуть оптові ціни');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Хочуть оптові ціни');
+  await p.getByRole('tab', { name: 'Взаємодія' }).click();
+  await p.getByLabel(/Тема/).fill('Обговорили знижку');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Обговорили знижку');
+  await shot(p, '06-company-card');
+  await p.getByRole('link', { name: 'До списку клієнтів' }).click();
+  await p.getByLabel('Пошук').fill('222 33');
+  await p.waitForSelector('td:has-text("ТОВ Альфа Трейд")');
+  await shot(p, '07-clients-list');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
@@ -139,6 +186,8 @@ await e.waitForSelector('text=Вітаємо, Марія');
   console.log('UI smoke test passed');
 } catch (err) {
   console.error('UI smoke test FAILED:', err.message);
+  if (errors.length) console.error('Page errors:', errors.join('; '));
+  if (SHOTS) for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${SHOTS}/failure-${i}.png` }).catch(() => {});
   process.exitCode = 1;
 } finally {
   await browser.close();

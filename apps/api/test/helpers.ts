@@ -61,3 +61,14 @@ export async function dbAs(kind: 'app' | 'owner'): Promise<Client> {
   await c.connect();
   return c;
 }
+
+/** Invites a new person into the owner's organization; returns their session there and member id. */
+export async function addMember(app: INestApplication, owner: Session, roleIds: string[]): Promise<Session & { memberId: string }> {
+  const email = `${uniq('m')}@example.com`;
+  await api(app).post('/api/v1/invitations').set(bearer(owner)).send({ email, roleIds }).expect(201);
+  const link = lastLink(app, email, '/invite');
+  const s = await register(app, { email, name: `Member ${email.slice(0, 6)}` });
+  const acc = await api(app).post('/api/v1/invitations/accept').set(bearer(s)).send({ tenantId: owner.tenantId, token: tokenFrom(link) }).expect(200);
+  const sw = await api(app).post('/api/v1/auth/switch-organization').set(bearer(s)).send({ tenantId: owner.tenantId }).expect(200);
+  return { ...s, token: sw.body.accessToken, tenantId: owner.tenantId, memberId: acc.body.memberId };
+}

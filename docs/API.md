@@ -66,6 +66,32 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 
 Сотрудники: `PATCH /members/:id` принимает `branchId` и `departmentId`; `GET /members?branchId=&departmentId=` — фильтр.
 
+## Клиенты (CRM)
+
+Права: `crm.client.read` / `update` / `delete` действуют в пределах области видимости роли (см. ARCHITECTURE.md),
+`crm.client.create` — создание, `crm.settings.manage` — теги и дополнительные поля. Новый клиент по умолчанию
+закрепляется за создателем. Удаление компаний и контактов мягкое. PATCH меняет только переданные поля.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/companies?q=&tagId=&ownerId=&kind=customer\|supplier&sort=&page=&limit=` | `{items[], total, page, limit}`. Поиск по названию, e-mail, телефону (по цифрам, без учёта пробелов и ведущего 0), коду; `ownerId=none` — без ответственного; `sort`: `name`, `created`, `updated` (с `-` — по убыванию). |
+| POST | `/companies` | `{name, legalName?, taxId?, isCustomer?, isSupplier?, industry?, website?, email?, phone?, address?, description?, currency?, paymentTermsDays?, ownerId?, branchId?, tagIds?, customFields?}`. 8 или 10 цифр в `taxId` проверяются как ЄДРПОУ/РНОКПП; код уникален среди компаний (`company_tax_id_taken`). |
+| GET / PATCH / DELETE | `/companies/:id` | Карточка: поля, теги, контактные лица, `canEdit`, `canDelete`. Если после PATCH запись передана другому и больше не видна — ответ `{id, ownerId, accessLost: true}`. |
+| POST | `/companies/:id/contacts` | Привязать контакт: `{contactId, role?, isPrimary?}`. |
+| PATCH / DELETE | `/companies/:id/contacts/:contactId` | `{role?, isPrimary?}` / отвязать. Основной контакт у компании один. |
+| GET | `/contacts?q=&tagId=&ownerId=&companyId=&sort=&page=&limit=` | Поиск по ФИО (несколько слов в любом порядке), e-mail, телефону. |
+| POST | `/contacts` | `{firstName?, lastName?, middleName?, email?, phone?, position?, birthday?, description?, consentMarketing?, ownerId?, tagIds?, customFields?, companyId?, companyRole?}`; нужно хотя бы имя, фамилия, e-mail или телефон. Дата согласия на рассылки фиксируется автоматически. |
+| GET / PATCH / DELETE | `/contacts/:id` | Карточка с компаниями, где работает контакт. |
+| GET | `/timeline?companyId=\|contactId=&limit=&before=` | `{pinned[], items[], nextBefore}` — заметки и взаимодействия, от новых к старым. |
+| POST | `/notes` | `{companyId\|contactId, body, isPinned?}` — нужно право изменения записи. |
+| PATCH / DELETE | `/notes/:id` | Текст меняет только автор; закрепить может любой с правом изменения записи; удалить — автор или тот, кто может удалить запись. |
+| POST | `/activities` | `{companyId\|contactId, kind: call\|email\|meeting\|message\|visit, direction?, subject?, body?, occurredAt?, durationMin?}`. |
+| DELETE | `/activities/:id` | Автор или тот, кто может удалить запись. |
+| GET / POST | `/tags` | `{name, color}`; в списке — `usage`. |
+| PATCH / DELETE | `/tags/:id` | Удаление снимает тег со всех записей. |
+| GET / POST | `/custom-fields?entityType=company\|contact` | `{entityType, key, label, dataType: text\|number\|date\|bool\|select\|url, options?, isRequired?, sortOrder?}`. Значения передаются в `customFields: {key: value}` записи; неизвестные ключи и неверные типы отклоняются, пустое значение удаляет поле. |
+| PATCH / DELETE | `/custom-fields/:id` | Меняются только название, варианты, обязательность, порядок. Удаление стирает значения из всех записей. |
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |
@@ -73,7 +99,7 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 | GET | `/permissions` | 🏢 (`team.role.read`) | Каталог прав. |
 | GET | `/roles` | 🏢 (`team.role.read`) | Роли с правами и числом сотрудников. |
 | GET | `/roles/:id` | 🏢 (`team.role.read`) | |
-| POST | `/roles` | 🏢 (`team.role.manage`) | `{name, description?, permissions[]}` |
+| POST | `/roles` | 🏢 (`team.role.manage`) | `{name, description?, permissions[], scopes?: {code: "own"\|"department"\|"branch"\|"all"}}`. В ответе ролей есть `scopes` для прав с областью видимости. |
 | PATCH | `/roles/:id` | 🏢 (`team.role.manage`) | Системную роль Administrator менять нельзя, Employee — только права и описание. |
 | DELETE | `/roles/:id` | 🏢 (`team.role.manage`) | Нельзя удалить системную или назначенную роль (`role_in_use`). |
 

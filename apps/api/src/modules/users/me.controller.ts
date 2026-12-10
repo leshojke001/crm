@@ -42,6 +42,7 @@ export class MeController {
           memberId: member.id,
           isOwner: member.isOwner,
           permissions: [...member.permissions].sort(),
+          scopes: Object.fromEntries(member.scopes),
         };
       }
     }

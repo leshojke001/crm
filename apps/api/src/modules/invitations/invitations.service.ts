@@ -40,7 +40,7 @@ export class InvitationsService {
     const actor = currentMember();
     const tx = this.db.tx;
     const roleIds = [...new Set(input.roleIds)];
-    this.access.assertCanGrant(actor, await this.access.permissionsOfRoles(roleIds));
+    this.access.assertCanGrant(actor, await this.access.grantsOfRoles(roleIds));
 
     const [existing] = await tx.select({ status: members.status }).from(members)
       .innerJoin(users, eq(users.id, members.userId)).where(eq(users.email, input.email));
