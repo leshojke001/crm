@@ -1,0 +1,25 @@
+{
+  "name": "universal-crm",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter ./packages/* build && pnpm -r --filter ./apps/* build",
+    "dev:api": "pnpm --filter @crm/api dev",
+    "dev:web": "pnpm --filter @crm/web dev",
+    "db:migrate": "pnpm --filter @crm/api db:migrate",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "argon2",
+      "@swc/core",
+      "esbuild"
+    ]
+  }
+}
