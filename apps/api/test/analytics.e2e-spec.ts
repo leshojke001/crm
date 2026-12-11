@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
-import { addMember, api, bearer, bootApp, register, Session } from './helpers';
+import type { Client } from 'pg';
+import { addMember, api, bearer, bootApp, dbAs, register, Session } from './helpers';
 
 const V = '/api/v1';
 
@@ -58,5 +59,49 @@ describe('Analytics: sales report', () => {
     expect(r.rows[0]).not.toHaveProperty('margin');
     expect((await get(`/analytics/sales?from=${today}&to=${daysAgo(1)}`).expect(400)).body.error.code).toBe('validation_failed');
     expect((await report('period', owner, daysAgo(400))).bucket).toBe('month');
+  });
+
+  describe('team KPI', () => {
+    let db: Client;
+    beforeAll(async () => {
+      db = await dbAs('owner');
+      const deal = async (who: Session) => (await post('/deals', { title: 'Угода', amount: 1000 }, who).expect(201)).body.id as string;
+      const stages = (await get('/pipelines')).body[0].stages as { id: string; kind: string }[];
+      const won = stages.find((x) => x.kind === 'won')!.id, lost = stages.find((x) => x.kind === 'lost')!.id;
+      await post(`/deals/${await deal(owner)}/move`, { stageId: won }).expect(200);
+      await post(`/deals/${await deal(owner)}/move`, { stageId: lost }).expect(200);
+      await deal(employee);
+      const past = new Date(Date.now() - 3600_000).toISOString();
+      const future = new Date(Date.now() + 86400_000).toISOString();
+      const t1 = (await post('/tasks', { title: 'Вчасно', dueAt: future }, employee).expect(201)).body.id;
+      await api(app).patch(`${V}/tasks/${t1}`).set(bearer(employee)).send({ status: 'done' }).expect(200);
+      await post('/tasks', { title: 'Прострочена', dueAt: past }, employee).expect(201);
+      for (const [i, dir, status, talk] of [[1, 'out', 'answered', 120], [2, 'in', 'answered', 60], [3, 'in', 'missed', 0]] as const) {
+        await db.query(`insert into app.calls (tenant_id, provider, external_id, direction, status, phone, member_id, started_at, talk_sec)
+          values ($1, 'binotel', $2, $3, $4, '+380501234567', $5, now(), $6)`, [owner.tenantId, `c${i}`, dir, status, employee.memberId, talk]);
+      }
+    });
+    afterAll(async () => { await db.end(); });
+
+    it('shows sales, deals, tasks, calls and new clients per employee', async () => {
+      const r = (await get(`/analytics/team?from=${daysAgo(6)}&to=${today}`).expect(200)).body;
+      expect(r).toMatchObject({ all: true, withCost: true });
+      const byName = (name: string | RegExp) => r.rows.find((x: { name: string }) => (typeof name === 'string' ? x.name === name : name.test(x.name)));
+      expect(byName('Owner')).toMatchObject({
+        sales: { orders: 1, revenue: 840, margin: 580 }, deals: { created: 2, won: 1, wonAmount: 1000, lost: 1, open: 0, winRate: 50 }, newClients: 2,
+      });
+      expect(byName(/^Member/)).toMatchObject({
+        sales: { orders: 1, revenue: 480, margin: 160 }, deals: { created: 1, won: 0, open: 1, winRate: null },
+        tasks: { done: 1, overdue: 1, onTimePct: 100 }, calls: { outgoing: 1, answered: 1, missed: 1, talkMin: 3 }, newClients: 0,
+      });
+    });
+
+    it('an employee without analytics.team.read sees only their own row, without cost', async () => {
+      const r = (await get(`/analytics/team?from=${daysAgo(6)}&to=${today}`, employee).expect(200)).body;
+      expect(r).toMatchObject({ all: false, withCost: false });
+      expect(r.rows).toHaveLength(1);
+      expect(r.rows[0].memberId).toBe(employee.memberId);
+      expect(r.rows[0].sales).toEqual({ orders: 1, revenue: 480 });
+    });
   });
 });

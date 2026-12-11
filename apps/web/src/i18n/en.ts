@@ -147,7 +147,7 @@ export const en = {
     'sales.order.read': 'View orders and returns', 'sales.order.manage': 'Create, edit, confirm and cancel orders',
     'sales.order.ship': 'Ship orders (takes goods from the warehouse)', 'sales.return.manage': 'Accept customer returns',
     'finance.invoice.read': 'View invoices and payments', 'finance.invoice.manage': 'Issue, edit and void invoices',
-    'accounting.journal.read': 'View the chart of accounts, journal and accounting reports', 'accounting.journal.manage': 'Turn on accounting, sub-accounts, post and reverse entries', 'accounting.period.manage': 'Close and reopen months', 'accounting.vat.manage': 'Tax invoices: turn on, record registration, cancel drafts', 'automation.rule.manage': 'Automation rules (event → task)', 'integration.telephony.manage': 'Telephony connection (Binotel, Ringostat) and employee extensions', 'integration.carrier.manage': 'Connect delivery services (Nova Poshta, Ukrposhta)', 'integration.webhook.manage': 'Webhooks: send events to other systems', 'integration.shop.manage': 'Connect online shops and manage their API keys', 'finance.provider.manage': 'Connect online payment (LiqPay, Monobank)', 'finance.credit.manage': 'Credit limits, stopping shipments, confirming over the limit', 'finance.payment.create': 'Record payments and refunds', 'finance.payment.delete': 'Delete recorded payments',
+    'accounting.journal.read': 'View the chart of accounts, journal and accounting reports', 'accounting.journal.manage': 'Turn on accounting, sub-accounts, post and reverse entries', 'accounting.period.manage': 'Close and reopen months', 'accounting.vat.manage': 'Tax invoices: turn on, record registration, cancel drafts', 'analytics.team.read': 'KPI of all employees (everyone sees their own)', 'automation.rule.manage': 'Automation rules (event → task)', 'integration.telephony.manage': 'Telephony connection (Binotel, Ringostat) and employee extensions', 'integration.carrier.manage': 'Connect delivery services (Nova Poshta, Ukrposhta)', 'integration.webhook.manage': 'Webhooks: send events to other systems', 'integration.shop.manage': 'Connect online shops and manage their API keys', 'finance.provider.manage': 'Connect online payment (LiqPay, Monobank)', 'finance.credit.manage': 'Credit limits, stopping shipments, confirming over the limit', 'finance.payment.create': 'Record payments and refunds', 'finance.payment.delete': 'Delete recorded payments',
     'audit.log.read': 'View the activity log',
   },
   audit: {
@@ -381,6 +381,11 @@ export const en = {
     revenue: 'Revenue', orders: 'Orders', avgOrder: 'Average order', qty: 'Quantity', net: 'Net of VAT', cost: 'Cost', margin: 'Gross profit', marginPct: 'Margin', share: 'Share',
     salesNote: 'Sales are shipped orders by the shipment date, less returns. Profit is net of VAT minus the cost of goods shipped. Compared with the previous period of the same length.',
     noSales: 'No sales in this period.', exportCsv: 'CSV',
+    team: 'Team', employee: 'Employee', former: 'left', onlyMine: 'Only your own figures are shown.', noTeam: 'No data.',
+    group_sales: 'Sales', group_deals: 'Deals', group_tasks: 'Tasks', group_calls: 'Calls', group_clients: 'Clients',
+    dealsNew: 'New', dealsWon: 'Won', winRate: 'Win rate', tasksDone: 'Done', onTime: 'On time', overdueNow: 'Overdue now',
+    callsOut: 'Outgoing', callsIn: 'Answered', callsMissed: 'Missed', talkMin: 'Talk minutes', newClients: 'New clients',
+    teamNote: 'Sales are shipped orders the employee is responsible for. Deals: new are created in the period; won and win rate are closed in the period. On time is the share of tasks done by their due date. New clients are companies and contacts the employee added.',
   },
   accounting: {
     title: 'Accounting', subtitle: 'Double-entry bookkeeping on the Ukrainian chart of accounts: journal, trial balance, closing months.',

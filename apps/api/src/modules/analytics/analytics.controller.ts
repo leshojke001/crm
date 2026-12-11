@@ -1,6 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { salesReportQuerySchema } from '@crm/shared';
+import { salesReportQuerySchema, teamReportQuerySchema } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AnalyticsService } from './analytics.service';
@@ -12,4 +12,8 @@ export class AnalyticsController {
 
   @Get('sales') @RequirePermissions('sales.order.read')
   sales(@Query(new ZodPipe(salesReportQuerySchema)) q: z.output<typeof salesReportQuerySchema>) { return this.analytics.sales(q); }
+
+  /** Everyone sees their own KPI; analytics.team.read shows the whole team. */
+  @Get('team')
+  team(@Query(new ZodPipe(teamReportQuerySchema)) q: z.output<typeof teamReportQuerySchema>) { return this.analytics.team(q); }
 }

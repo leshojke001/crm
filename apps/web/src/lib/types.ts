@@ -421,4 +421,13 @@ export interface SalesReport {
   from: string; to: string; currency: string; groupBy: 'period' | 'manager' | 'company' | 'product' | 'category'; bucket?: 'day' | 'week' | 'month'; withCost: boolean;
   totals: SalesTotals; previous: SalesTotals & { from: string; to: string }; rows: (SalesTotals & { key: string | null; label: string | null; share: number })[];
 }
+export interface TeamKpiRow {
+  memberId: string; name: string; active: boolean;
+  sales?: { orders: number; revenue: number; margin?: number };
+  deals?: { created: number; won: number; wonAmount: number; lost: number; open: number; winRate: number | null };
+  tasks?: { done: number; overdue: number; onTimePct: number | null };
+  calls?: { outgoing: number; answered: number; missed: number; talkMin: number };
+  newClients?: number;
+}
+export interface TeamReport { from: string; to: string; currency: string; all: boolean; withCost: boolean; rows: TeamKpiRow[] }
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }
