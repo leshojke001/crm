@@ -11,11 +11,12 @@ import { RecordPicker, type PickerItem } from '@/components/ui/picker';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import type { Company, Contact, Deal, LinePrice, Order, Page, ProductRow } from '@/lib/types';
+import type { Company, Contact, Contract, Deal, LinePrice, Order, Page, ProductRow } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
 import { contactName } from '../clients/common';
 import { useWarehouses } from '../catalog/common';
 import { priceSource, useCustomerPrices } from '../pricing/quote';
+import { useContractTitle } from '../contracts/common';
 import { searchCompanies, searchContacts, searchDeals, useMoney } from '../deals/common';
 
 interface Info { variantId: string; label: string; price: number; unit: string; vatRate: number | null; service: boolean }
@@ -41,6 +42,13 @@ export function OrderForm() {
   const [company, setCompany] = useState<PickerItem | null>(null);
   const [contact, setContact] = useState<PickerItem | null>(null);
   const [deal, setDeal] = useState<PickerItem | null>(null);
+  /** '' = the contract in force (decided by the server), 'none' = without a contract, else a contract id */
+  const [contract, setContract] = useState('');
+  const contracts = useQuery({
+    queryKey: ['contracts', 'company', company?.id, 'in_force'], enabled: !!company && can('crm.client.read'),
+    queryFn: () => api.get<Page<Contract>>(`/contracts?companyId=${company!.id}&state=in_force&limit=20`),
+  });
+  const contractTitle = useContractTitle();
   const [head, setHead] = useState({ warehouseId: '', deliveryAddress: '', comment: '' });
   const [lines, setLines] = useState<Line[]>([blank()]);
   const [lineErr, setLineErr] = useState<string | null>(null);
@@ -67,6 +75,7 @@ export function OrderForm() {
     setCompany(o.company ? { id: o.company.id, label: o.company.name ?? '—' } : null);
     setContact(o.contact ? { id: o.contact.id, label: o.contact.name ?? '—' } : null);
     setDeal(o.deal ? { id: o.deal.id, label: o.deal.title ?? '—' } : null);
+    setContract(o.contract ? o.contract.id : 'none');
     setHead({ warehouseId: o.warehouse.id, deliveryAddress: o.deliveryAddress ?? '', comment: o.comment ?? '' });
     setLines(o.items.map((i) => {
       const v: Info = { variantId: i.variantId, label: i.name, price: i.unitPrice, unit: i.unit, vatRate: i.vatRate, service: i.kind === 'service' };
@@ -84,7 +93,7 @@ export function OrderForm() {
   useCustomerPrices(company?.id ?? null, currency, autoLines, (byKey) => setLines((cur) => cur.map((l) => {
     const q = byKey.get(l.key);
     return q && l.auto && l.v?.variantId === q.variantId ? { ...l, price: String(q.unitPrice), discount: q.discountPct ? String(q.discountPct) : '', quote: q } : l;
-  })), can('catalog.product.read'));
+  })), can('catalog.product.read'), contract === '' ? undefined : contract === 'none' ? null : contract);
 
   const searchVariants = async (q: string): Promise<PickerItem[]> => {
     const res = await api.get<Page<ProductRow>>(`/products?limit=10&sort=name${q ? `&q=${encodeURIComponent(q)}` : ''}`);
@@ -113,7 +122,9 @@ export function OrderForm() {
     const filled = lines.filter((l) => l.v);
     if (!filled.length) { e.preventDefault(); form.setError(t('inventory.noLines')); return; }
     void form.handle({
-      companyId: company?.id ?? null, contactId: contact?.id ?? null, dealId: deal?.id ?? null, warehouseId: head.warehouseId || undefined,
+      companyId: company?.id ?? null, contactId: contact?.id ?? null, dealId: deal?.id ?? null,
+      // an edited order keeps its contract unless it was changed (an expired one would be refused)
+      contractId: id && contract === (existing.data?.contract?.id ?? 'none') ? undefined : !company || contract === 'none' ? null : contract === '' ? undefined : contract, warehouseId: head.warehouseId || undefined,
       deliveryAddress: head.deliveryAddress.trim() || null, comment: head.comment.trim() || null,
       items: filled.map((l) => ({ variantId: l.v!.variantId, qty: l.qty.trim(), unitPrice: l.price.trim() === '' ? undefined : l.price.trim(), discountPct: l.discount.trim() || 0 })),
     }, e);
@@ -135,6 +146,16 @@ export function OrderForm() {
         <Card className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
           {can('crm.client.read') && <Field label={t('orders.company')} optional={t('common.optional')} error={f.companyId}>{(p) => <RecordPicker id={p.id} queryKey="companies" value={company} onChange={setCompany} search={searchCompanies} />}</Field>}
           {can('crm.client.read') && <Field label={t('orders.contact')} optional={t('common.optional')} error={f.contactId}>{(p) => <RecordPicker id={p.id} queryKey="contacts" value={contact} onChange={setContact} search={(q) => searchContacts(q, t('clients.unnamed'))} />}</Field>}
+          {company && (contracts.data?.items.length || (contract && contract !== 'none')) ? (
+            <Field label={t('contracts.contract')} error={f.contractId}>{(p) => (
+              <Select {...p} value={contract} onChange={(e) => setContract(e.target.value)}>
+                {!id && <option value="">{t('contracts.inForceAuto')}</option>}
+                {(contracts.data?.items ?? []).map((c) => <option key={c.id} value={c.id}>{contractTitle(c)}</option>)}
+                {existing.data?.contract && !contracts.data?.items.some((c) => c.id === existing.data!.contract!.id) && <option value={existing.data.contract.id}>{contractTitle(existing.data.contract)}</option>}
+                <option value="none">{t('contracts.without')}</option>
+              </Select>
+            )}</Field>
+          ) : null}
           {can('crm.deal.read') && <Field label={t('orders.deal')} optional={t('common.optional')} error={f.dealId}>{(p) => <RecordPicker id={p.id} queryKey="deals" value={deal} onChange={setDeal} search={searchDeals} />}</Field>}
           {(warehouses.data?.length ?? 0) > 1 && (
             <Field label={t('orders.warehouse')} error={f.warehouseId}>{(p) => (

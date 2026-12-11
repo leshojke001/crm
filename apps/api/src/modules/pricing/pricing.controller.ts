@@ -4,13 +4,15 @@ import { createPriceListSchema, priceListItemsSchema, priceQuoteSchema, updatePr
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { PricingService } from './pricing.service';
+import { DatabaseService } from '../../db/database.service';
+import { resolveContract } from '../contracts/terms';
 
 const Id = new ZodPipe(uuidSchema);
 type O<T extends z.ZodType> = z.output<T>;
 
 @Controller()
 export class PricingController {
-  constructor(private readonly pricing: PricingService) {}
+  constructor(private readonly pricing: PricingService, private readonly db: DatabaseService) {}
 
   @Get('price-lists') @RequirePermissions('catalog.product.read')
   list() { return this.pricing.list(); }
@@ -33,5 +35,8 @@ export class PricingController {
 
   /** Prices a company would get for these lines (the order and invoice forms prefill with it). */
   @Post('prices/quote') @RequirePermissions('catalog.product.read') @HttpCode(200)
-  quote(@Body(new ZodPipe(priceQuoteSchema)) b: O<typeof priceQuoteSchema>) { return this.pricing.quote(b.companyId, b.currency, b.items, true); }
+  async quote(@Body(new ZodPipe(priceQuoteSchema)) b: O<typeof priceQuoteSchema>) {
+    const contract = b.contractId === undefined ? undefined : await resolveContract(this.db, b.companyId, b.contractId);
+    return this.pricing.quote(b.companyId, b.currency, b.items, true, contract);
+  }
 }

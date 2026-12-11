@@ -130,7 +130,8 @@ export interface Company {
   id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
   industry: string | null; website: string | null; email: string | null; phone: string | null; address: string | null;
   description: string | null; currency: string | null; paymentTermsDays: number;
-  priceListId: string | null; priceList?: { id: string; name: string } | null; defaultDiscountPct: number; ownerId: string | null; ownerName: string | null;
+  priceListId: string | null; priceList?: { id: string; name: string } | null; defaultDiscountPct: number;
+  creditLimit: number | null; isBlocked: boolean; blockReason: string | null; blockOnOverdue: boolean; ownerId: string | null; ownerName: string | null;
   branchId: string | null; branch: { id: string; name: string } | null; createdByName: string | null;
   customFields: Record<string, unknown>; tags: TagRef[]; createdAt: string; updatedAt: string;
   contacts: { contactId: string; firstName: string | null; lastName: string | null; middleName: string | null; email: string | null; phone: string | null; position: string | null; role: string | null; isPrimary: boolean }[];
@@ -236,6 +237,7 @@ export interface OrderItem {
   qtyShipped: number; qtyReturned: number; onHand?: number; reserved?: number;
 }
 export interface Order extends OrderRow {
+  contract: { id: string; number: string; validTo: string | null } | null;
   items: OrderItem[];
   history: { from: string | null; to: OrderStatus; comment: string | null; at: string; by: string | null }[];
   returns: { id: string; number: number; reason: string | null; refundAmount: number; createdAt: string; by: string | null; stockDocumentId: string | null; refunded: number;
@@ -251,6 +253,7 @@ export interface InvoiceRow {
   comment: string | null; voidReason: string | null; voidedAt: string | null; createdAt: string; createdByName: string | null;
 }
 export interface Invoice extends InvoiceRow {
+  contract: { id: string; number: string; signedOn: string | null; validFrom: string } | null;
   items: { id: string; lineNo: number; variantId: string | null; description: string; unit: string; qty: number; unitPrice: number; discountPct: number;
     vatRate: number | null; discountTotal: number; taxTotal: number; lineTotal: number }[];
   payments: { id: string; method: string; amount: number; paidOn: string; reference: string | null; comment: string | null; by: string | null }[];
@@ -289,4 +292,26 @@ export interface PriceList extends Omit<PriceListRow, 'itemCount'> { items: Pric
 export interface LinePrice {
   variantId: string; qty: number; basePrice: number; unitPrice: number; discountPct: number;
   source: 'base' | 'list' | 'adjusted'; minQty: number | null; priceList: { id: string; name: string } | null;
+}
+
+export type ContractState = 'in_force' | 'not_started' | 'expired' | 'draft' | 'terminated';
+export interface Contract {
+  id: string; companyId: string; number: string; title: string | null; status: 'draft' | 'active' | 'terminated'; state: ContractState;
+  signedOn: string | null; validFrom: string; validTo: string | null; paymentTermsDays: number | null; creditLimit: number | null;
+  priceListId: string | null; priceList: { id: string; name: string } | null; comment: string | null; ownerId: string | null; ownerName: string | null;
+  company: { id: string; name: string }; orderCount?: number; invoiceCount?: number;
+}
+export interface Aging { notDue: number; d1_30: number; d31_60: number; d61_90: number; d90plus: number }
+export interface CompanyBalance {
+  currency: string; balance: number; overdue: number; aging: Aging; oldestDueDate: string | null; openOrders: number;
+  creditLimit: number | null; available: number | null; paymentTermsDays: number; isBlocked: boolean; blockReason: string | null; blockOnOverdue: boolean;
+  contract: { id: string; number: string; validTo: string | null } | null;
+}
+export interface ReceivableRow { company: { id: string; name: string }; balance: number; overdue: number; aging: Aging; oldestDueDate: string | null; creditLimit: number | null; isBlocked: boolean }
+export interface Receivables { currency: string; items: ReceivableRow[]; total: number; page: number; limit: number; totals: { debt: number; prepaid: number; overdue: number } }
+export interface Statement {
+  currency: string; from: string; to: string; opening: number; debit: number; credit: number; closing: number;
+  lines: { date: string; kind: 'invoice' | 'payment' | 'refund' | 'return'; id: string; number: number | null; ref: string | null; debit: number; credit: number }[];
+  company: { id: string; name: string; taxId: string | null; address: string | null };
+  seller: { name: string; taxId: string | null; address: string | null; directorName: string | null } | null;
 }

@@ -8,6 +8,7 @@ import { DatabaseService } from '../../db/database.service';
 import { companies, priceListItems, priceLists, products, productVariants, tenants } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { diff } from '../crm/companies.service';
+import { contractInForce, termsOf, type Contract } from '../contracts/terms';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const TODAY = sql`(now() AT TIME ZONE (SELECT timezone FROM platform.tenants WHERE id = app.current_tenant_id()))::date`;
@@ -35,19 +36,18 @@ export class PricingService {
   constructor(private readonly db: DatabaseService, private readonly audit: AuditService) {}
 
   // ---------------------------------------------------------------- price for a customer
-  async quote(companyId: string | null | undefined, currency: string | undefined, items: { variantId: string; qty: number }[], strict = false): Promise<LinePrice[]> {
+  async quote(companyId: string | null | undefined, currency: string | undefined, items: { variantId: string; qty: number }[], strict = false, contract?: Contract | null): Promise<LinePrice[]> {
     const tx = this.db.tx;
     const cur = currency ?? (await this.baseCurrency());
     let list: PriceList | undefined;
     let discountPct = 0;
     if (companyId) {
-      const [c] = await tx.select({ priceListId: companies.priceListId, discount: companies.defaultDiscountPct })
-        .from(companies).where(and(eq(companies.id, companyId), isNull(companies.deletedAt)));
-      if (!c && strict) throw Errors.badRequest('company_not_found');
-      discountPct = c?.discount ?? 0;
-      if (c?.priceListId) {
+      const terms = await termsOf(this.db, companyId, contract === undefined ? await contractInForce(this.db, companyId) : contract);
+      if (!terms.exists && strict) throw Errors.badRequest('company_not_found');
+      discountPct = terms.discountPct;
+      if (terms.priceListId) {
         [list] = await tx.select().from(priceLists).where(and(
-          eq(priceLists.id, c.priceListId), eq(priceLists.isActive, true), eq(priceLists.currency, cur),
+          eq(priceLists.id, terms.priceListId), eq(priceLists.isActive, true), eq(priceLists.currency, cur),
           sql`(${priceLists.validFrom} IS NULL OR ${priceLists.validFrom} <= ${TODAY})`, sql`(${priceLists.validTo} IS NULL OR ${priceLists.validTo} >= ${TODAY})`,
         ));
       }

@@ -6,10 +6,12 @@ import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import {
-  companies, contacts, deals, invoices, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, tenants, units, warehouses,
+  companies, contacts, contracts, deals, invoices, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, tenants, units, warehouses,
   type OrderStatus,
 } from '../../db/schema';
 import { PricingService } from '../pricing/pricing.service';
+import { ReceivablesService } from '../finance/receivables.service';
+import { contractInForce, resolveContract } from '../contracts/terms';
 import { AuditService } from '../audit/audit.service';
 import { assertActiveMember, likePattern, memberNames, requireClient } from '../crm/access';
 import { nextNumber } from '../catalog/catalog.service';
@@ -24,7 +26,7 @@ const itemError = (code: string, line: number, extra: Record<string, unknown> = 
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly finance: FinanceService, private readonly pricing: PricingService) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly finance: FinanceService, private readonly pricing: PricingService, private readonly receivables: ReceivablesService) {}
 
   // ---------------------------------------------------------------- reading
   async list(q: z.output<typeof orderListQuerySchema>) {
@@ -107,8 +109,10 @@ export class OrdersService {
     const levels = o.status === 'new' || o.status === 'confirmed'
       ? await Promise.all(items.map((x) => (x.kind === 'goods' ? this.inventory.levelFor(o.warehouseId, x.i.variantId) : null)))
       : [];
+    const [contract] = o.contractId ? await tx.select({ id: contracts.id, number: contracts.number, validTo: contracts.validTo }).from(contracts).where(eq(contracts.id, o.contractId)) : [];
     return {
       ...d!,
+      contract: contract ?? null,
       items: items.map((x, k) => ({
         id: x.i.id, lineNo: x.i.lineNo, variantId: x.i.variantId, productId: x.productId, kind: x.kind, tracking: x.tracking, name: x.i.name, sku: x.i.sku, unit: x.i.unit,
         qty: x.i.qty, unitPrice: x.i.unitPrice, discountPct: x.i.discountPct, vatRate: x.i.vatRate, discountTotal: x.i.discountTotal, taxTotal: x.i.taxTotal,
@@ -135,9 +139,10 @@ export class OrdersService {
     if (ownerId && ownerId !== me.id) await assertActiveMember(this.db, ownerId);
     const warehouseId = await this.warehouseFor(input.warehouseId);
     const currency = input.currency ?? (await this.baseCurrency());
+    const contract = await resolveContract(this.db, input.companyId, input.contractId);
     const number = await nextNumber(this.db, 'order');
     const [o] = await tx.insert(orders).values({
-      tenantId: me.tenantId, number, warehouseId, ownerId, currency, companyId: input.companyId ?? null, contactId: input.contactId ?? null,
+      tenantId: me.tenantId, number, warehouseId, ownerId, currency, companyId: input.companyId ?? null, contractId: contract?.id ?? null, contactId: input.contactId ?? null,
       dealId: input.dealId ?? null, deliveryAddress: input.deliveryAddress ?? null, comment: input.comment ?? null, createdBy: me.id,
     }).returning();
     await this.writeItems(o!, input.items);
@@ -155,9 +160,13 @@ export class OrdersService {
     if (input.ownerId) await assertActiveMember(this.db, input.ownerId);
     const { items, ...data } = input;
     const warehouseId = data.warehouseId ? await this.warehouseFor(data.warehouseId) : o.warehouseId;
+    const companyId = data.companyId !== undefined ? data.companyId : o.companyId;
+    // another company takes its own contract in force unless one is given
+    const contractId = data.contractId !== undefined ? (await resolveContract(this.db, companyId, data.contractId))?.id ?? null
+      : companyId !== o.companyId ? (await contractInForce(this.db, companyId))?.id ?? null : o.contractId;
     const reserved = o.status === 'confirmed';
     if (reserved) await this.release(o);
-    const [after] = await tx.update(orders).set({ ...data, warehouseId }).where(eq(orders.id, id)).returning();
+    const [after] = await tx.update(orders).set({ ...data, contractId, warehouseId }).where(eq(orders.id, id)).returning();
     if (items) {
       await tx.delete(orderItems).where(eq(orderItems.orderId, id));
       await this.writeItems(after!, items);
@@ -172,9 +181,10 @@ export class OrdersService {
   }
 
   /** new → confirmed: reserves the goods (refused when there is not enough free stock). */
-  async confirm(id: string) {
+  async confirm(id: string, override = false) {
     const o = await this.order(id, true);
     if (o.status !== 'new') throw Errors.conflict('order_status_invalid');
+    await this.receivables.creditCheck(o, override);
     await this.reserveAll(o);
     await this.setStatus(o, 'confirmed', { confirmedAt: new Date() });
     return this.get(id);
@@ -185,6 +195,7 @@ export class OrdersService {
     const tx = this.db.tx;
     const o = await this.order(id, true);
     if (o.status !== 'new' && o.status !== 'confirmed') throw Errors.conflict('order_status_invalid');
+    if (o.status === 'new') await this.receivables.creditCheck(o, input.override);
     const items = await this.itemsWithProducts(id);
     const goods = items.filter((x) => x.kind === 'goods');
     if (o.status === 'confirmed') await this.release(o);
@@ -285,7 +296,8 @@ export class OrdersService {
     }).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId)).innerJoin(units, eq(units.id, products.unitId))
       .where(inArray(productVariants.id, [...new Set(input.map((i) => i.variantId))]));
     // lines without an explicit price or discount get the customer's (price list, personal discount)
-    const quoted = await this.pricing.quote(o.companyId, o.currency, input.map((i) => ({ variantId: i.variantId, qty: i.qty })));
+    const [contract] = o.contractId ? await tx.select().from(contracts).where(eq(contracts.id, o.contractId)) : [];
+    const quoted = await this.pricing.quote(o.companyId, o.currency, input.map((i) => ({ variantId: i.variantId, qty: i.qty })), false, contract ?? null);
     let subtotal = 0, discountTotal = 0, taxTotal = 0, total = 0;
     const values = input.map((it, k) => {
       const v = vs.find((x) => x.id === it.variantId);

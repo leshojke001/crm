@@ -8,11 +8,12 @@ import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import {
-  companies, contacts, invoiceItems, invoices, legalEntities, orderItems, orders, payments, returns, tenants, type InvoiceStatus,
+  companies, contracts, contacts, invoiceItems, invoices, legalEntities, orderItems, orders, payments, returns, tenants, type InvoiceStatus,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { likePattern, memberNames, requireClient } from '../crm/access';
 import { nextNumber } from '../catalog/catalog.service';
+import { contractInForce, resolveContract, termsOf } from '../contracts/terms';
 
 type Invoice = typeof invoices.$inferSelect;
 type ItemInput = NonNullable<z.output<typeof createInvoiceSchema>['items']>[number];
@@ -90,8 +91,10 @@ export class FinanceService {
     const names = await memberNames(this.db, pays.map((p) => p.createdBy));
     const [seller] = inv.legalEntityId ? await tx.select().from(legalEntities).where(eq(legalEntities.id, inv.legalEntityId)) : [];
     const [buyer] = inv.companyId ? await tx.select().from(companies).where(eq(companies.id, inv.companyId)) : [];
+    const [contract] = inv.contractId ? await tx.select({ id: contracts.id, number: contracts.number, signedOn: contracts.signedOn, validFrom: contracts.validFrom }).from(contracts).where(eq(contracts.id, inv.contractId)) : [];
     return {
       ...d!,
+      contract: contract ?? null,
       items: items.map((i) => ({
         id: i.id, lineNo: i.lineNo, variantId: i.variantId, description: i.description, unit: i.unit, qty: i.qty, unitPrice: i.unitPrice,
         discountPct: i.discountPct, vatRate: i.vatRate, discountTotal: i.discountTotal, taxTotal: i.taxTotal, lineTotal: i.lineTotal,
@@ -109,6 +112,7 @@ export class FinanceService {
     const tx = this.db.tx;
     const me = currentMember();
     let companyId = input.companyId ?? null, contactId = input.contactId ?? null, currency = input.currency, orderId: string | null = null;
+    let orderContractId: string | null | undefined;
     let items: (ItemInput & { orderItemId?: string })[];
     if (input.orderId) {
       const [o] = await tx.select().from(orders).where(eq(orders.id, input.orderId)).for('update');
@@ -117,6 +121,7 @@ export class FinanceService {
       const [dup] = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.orderId, o.id), ne(invoices.status, 'void')));
       if (dup) throw new AppError(409, 'order_already_invoiced', { invoiceId: dup.id });
       orderId = o.id;
+      orderContractId = o.contractId;
       companyId = input.companyId === undefined ? o.companyId : companyId;
       contactId = input.contactId === undefined ? o.contactId : contactId;
       currency = o.currency as typeof currency;
@@ -133,11 +138,16 @@ export class FinanceService {
     await this.assertRelated(companyId, contactId);
     const legalEntityId = input.legalEntityId === undefined ? await this.defaultLegalEntity() : await this.legalEntity(input.legalEntityId);
     const issueDate = input.issueDate ?? today();
-    const dueDate = input.dueDate !== undefined ? input.dueDate : await this.defaultDue(companyId, issueDate);
+    // the order's contract, else the one in force; its payment terms set the due date
+    const contract = input.contractId !== undefined ? await resolveContract(this.db, companyId, input.contractId)
+      : orderContractId ? (await tx.select().from(contracts).where(eq(contracts.id, orderContractId)))[0] ?? null
+      : await contractInForce(this.db, companyId);
+    const days = companyId ? (await termsOf(this.db, companyId, contract)).paymentTermsDays : 0;
+    const dueDate = input.dueDate !== undefined ? input.dueDate : days > 0 ? addDays(issueDate, days) : null;
     if (dueDate && dueDate < issueDate) throw Errors.badRequest('due_date_invalid');
     const number = await nextNumber(this.db, 'invoice');
     const [inv] = await tx.insert(invoices).values({
-      tenantId: me.tenantId, number, companyId, contactId, orderId, legalEntityId, currency: currency ?? (await this.baseCurrency()),
+      tenantId: me.tenantId, number, companyId, contactId, orderId, contractId: contract?.id ?? null, legalEntityId, currency: currency ?? (await this.baseCurrency()),
       issueDate, dueDate, comment: input.comment ?? null, createdBy: me.id,
     }).returning();
     await this.writeItems(inv!, items);
@@ -301,12 +311,6 @@ export class FinanceService {
     const [le] = await this.db.tx.select({ id: legalEntities.id }).from(legalEntities).where(and(eq(legalEntities.id, id), isNull(legalEntities.deletedAt)));
     if (!le) throw Errors.badRequest('legal_entity_not_found');
     return le.id;
-  }
-
-  private async defaultDue(companyId: string | null, issueDate: string) {
-    if (!companyId) return null;
-    const [c] = await this.db.tx.select({ days: companies.paymentTermsDays }).from(companies).where(eq(companies.id, companyId));
-    return c && c.days > 0 ? addDays(issueDate, c.days) : null;
   }
 
   private async baseCurrency() {

@@ -40,6 +40,7 @@ export const priceListItemsSchema = z.object({
 /** Prices a customer would get: used by the order and invoice forms before saving. */
 export const priceQuoteSchema = z.object({
   companyId: uuidSchema.nullable().optional(),
+  contractId: uuidSchema.nullable().optional(),     // default: the company's contract in force
   currency: currencySchema.optional(),
   items: z.array(z.object({ variantId: uuidSchema, qty: qtySchema.refine((v) => v > 0, 'qty_invalid').default(1) })).min(1).max(300),
 });

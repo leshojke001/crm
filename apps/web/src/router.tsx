@@ -27,6 +27,8 @@ import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
 import { ProductPage } from '@/pages/catalog/ProductPage';
 import { ProductsPage } from '@/pages/catalog/ProductsPage';
 import { PriceListPage } from '@/pages/pricing/PriceListPage';
+import { ContractsPage } from '@/pages/contracts/ContractsPage';
+import { StatementPage } from '@/pages/receivables/StatementPage';
 import { PriceListsPage } from '@/pages/pricing/PriceListsPage';
 import { InventoryPage } from '@/pages/inventory/InventoryPage';
 import { InvoiceForm } from '@/pages/invoices/InvoiceForm';
@@ -78,6 +80,8 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/clients/import', component: guarded('crm.client.import', ImportPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/settings', component: guarded('crm.settings.manage', CrmSettingsPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/companies/$id', component: guarded('crm.client.read', CompanyPage) }),
+    createRoute({ getParentRoute: () => app, path: '/clients/companies/$id/statement', component: guarded('finance.invoice.read', StatementPage) }),
+    createRoute({ getParentRoute: () => app, path: '/clients/contracts', component: guarded('crm.client.read', ContractsPage) }),
     createRoute({ getParentRoute: () => app, path: '/clients/contacts/$id', component: guarded('crm.client.read', ContactPage) }),
     createRoute({ getParentRoute: () => app, path: '/deals', component: guarded('crm.deal.read', DealsPage) }),
     createRoute({ getParentRoute: () => app, path: '/deals/pipelines', component: guarded('crm.pipeline.manage', PipelinesPage) }),

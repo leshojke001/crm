@@ -1,18 +1,30 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import {
-  createInvoiceSchema, createPaymentSchema, invoiceListQuerySchema, paymentListQuerySchema, updateInvoiceSchema, uuidSchema, voidInvoiceSchema,
+  createInvoiceSchema, createPaymentSchema, invoiceListQuerySchema, paymentListQuerySchema, receivablesQuerySchema, statementQuerySchema, updateInvoiceSchema, uuidSchema, voidInvoiceSchema,
 } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { FinanceService } from './finance.service';
+import { ReceivablesService } from './receivables.service';
 
 const Id = new ZodPipe(uuidSchema);
 type O<T extends z.ZodType> = z.output<T>;
 
 @Controller()
 export class FinanceController {
-  constructor(private readonly finance: FinanceService) {}
+  constructor(private readonly finance: FinanceService, private readonly receivables: ReceivablesService) {}
+
+  // ---------------------------------------------------------------- receivables
+  @Get('receivables') @RequirePermissions('finance.invoice.read')
+  receivablesList(@Query(new ZodPipe(receivablesQuerySchema)) q: O<typeof receivablesQuerySchema>) { return this.receivables.list(q); }
+
+  @Get('companies/:id/balance') @RequirePermissions('finance.invoice.read')
+  companyBalance(@Param('id', Id) id: string) { return this.receivables.companyBalance(id); }
+
+  /** Act of reconciliation for a period. */
+  @Get('companies/:id/statement') @RequirePermissions('finance.invoice.read')
+  statement(@Param('id', Id) id: string, @Query(new ZodPipe(statementQuerySchema)) q: O<typeof statementQuerySchema>) { return this.receivables.statement(id, q); }
 
   @Get('invoices') @RequirePermissions('finance.invoice.read')
   list(@Query(new ZodPipe(invoiceListQuerySchema)) q: O<typeof invoiceListQuerySchema>) { return this.finance.list(q); }

@@ -13,11 +13,13 @@ import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import type { Invoice } from '@/lib/types';
 import { useQty } from '../catalog/common';
+import { useContractTitle } from '../contracts/common';
 import { useMoney } from '../deals/common';
 import { InvoiceStatusBadge, PaymentDialog } from './common';
 
 export function InvoicePage() {
   const { t, i18n } = useTranslation();
+  const contractTitle = useContractTitle();
   const { id } = useParams({ strict: false }) as { id: string };
   const { can } = useSession();
   const qc = useQueryClient();
@@ -95,6 +97,7 @@ export function InvoicePage() {
             </div>
           </div>
         </div>
+        {inv.contract && <p className="mt-4 text-sm text-slate-700">{t('contracts.basis', { contract: contractTitle(inv.contract) })}</p>}
         <table className="mt-6 w-full text-left text-sm">
           <thead className="border-y border-slate-300 text-xs text-slate-600">
             <tr>

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { createOrderSchema, createReturnSchema, orderCancelSchema, orderListQuerySchema, shipOrderSchema, updateOrderSchema, uuidSchema } from '@crm/shared';
+import { createOrderSchema, createReturnSchema, orderCancelSchema, orderConfirmSchema, orderListQuerySchema, shipOrderSchema, updateOrderSchema, uuidSchema } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { OrdersService } from './orders.service';
@@ -25,7 +25,7 @@ export class OrdersController {
   update(@Param('id', Id) id: string, @Body(new ZodPipe(updateOrderSchema)) b: O<typeof updateOrderSchema>) { return this.orders.update(id, b); }
 
   @Post(':id/confirm') @RequirePermissions('sales.order.manage') @HttpCode(200)
-  confirm(@Param('id', Id) id: string) { return this.orders.confirm(id); }
+  confirm(@Param('id', Id) id: string, @Body(new ZodPipe(orderConfirmSchema)) b: O<typeof orderConfirmSchema>) { return this.orders.confirm(id, b.override); }
 
   @Post(':id/ship') @RequirePermissions('sales.order.ship') @HttpCode(200)
   ship(@Param('id', Id) id: string, @Body(new ZodPipe(shipOrderSchema)) b: O<typeof shipOrderSchema>) { return this.orders.ship(id, b); }
