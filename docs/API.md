@@ -141,6 +141,32 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/imports`, `/imports/:id` | История (последние 50) и одно задание. |
 | POST | `/imports/:id/undo` | Мягко удалить записи, созданные импортом (и компании, созданные для контактов); обновлённые записи не откатываются. |
 
+## Каталог и склад
+
+Права: `catalog.product.read` (просмотр каталога), `catalog.product.manage` (товары, категории, единицы),
+`catalog.cost.read` (закупочные цены — без него поля `costPrice`, `unitCost`, `totalCost` не возвращаются),
+`inventory.stock.read` (склады, остатки, документы, движения), `inventory.document.post`, `inventory.document.cancel`,
+`inventory.warehouse.manage` (склады и минимальные остатки). Количества — числа или строки с `,`/`.`, до 4 знаков.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET / POST | `/units` | Единицы измерения `{code, name, isFractional}`; в списке — `usage`. |
+| PATCH / DELETE | `/units/:id` | Удалить нельзя, если единица используется (`unit_in_use`). |
+| GET / POST | `/product-categories` | Дерево категорий `{name, parentId?, sortOrder?}`; в списке — `productCount`. |
+| PATCH / DELETE | `/product-categories/:id` | Проверка циклов; при удалении подкатегории поднимаются на уровень выше, товары остаются без категории. |
+| GET | `/products?q=&categoryId=&kind=goods\|service&active=true\|false\|all&stock=in\|out\|low&warehouseId=&sort=name\|-name\|created\|-created\|price\|-price&page=&limit=` | Поиск по названию, бренду, артикулу, штрихкоду и названию варианта; категория — вместе с подкатегориями. В строке — варианты с остатками, `low`, `onHand`. |
+| POST | `/products` | `{kind, name, categoryId?, unitId?, brand?, vatRate: 20\|14\|7\|0\|null, currency?, tracking: none\|lot\|serial, shelfLifeDays?, description?, variants: [{name?, sku?, barcode?, price, costPrice?, isActive?}] (1–100)}`. |
+| GET / PATCH / DELETE | `/products/:id` | PATCH синхронизирует варианты (с `id` — изменить, без — добавить, отсутствующие — удалить, если нет остатка). После первых движений нельзя менять учёт (`tracking_locked`) и переводить на целые единицы (`unit_locked`). Удаление — только без остатков. |
+| GET | `/products/:id/stock` | `{levels[], lots[] (с остатком, по сроку годности), serials[] (на складе)}`. |
+| GET / POST | `/warehouses` | Склады `{name, code?, branchId?, address?, isDefault?, isActive?, allowNegativeStock?}`; в списке — `positions`. |
+| PATCH | `/warehouses/:id` | Основной склад всегда один; закрыть склад с остатками нельзя. |
+| PATCH | `/stock-levels/:warehouseId/:variantId` | `{minQty}` — минимальный остаток («мало на складе»). |
+| GET | `/stock-movements?productId=&variantId=&warehouseId=&page=&limit=` | Журнал движения (только добавление; отмена документа — обратные записи). |
+| GET | `/stock-documents?kind=&warehouseId=&variantId=&page=&limit=` | Документы с количеством строк, суммой и авторами. |
+| POST | `/stock-documents` | `{kind: receipt\|write_off\|transfer\|count, warehouseId, toWarehouseId? (перемещение), supplierId?, docDate?, supplierRef?, comment?, currency?, lines: [{variantId, qty, unitCost?, lotNumber?, manufacturedOn?, expiresOn?, lotId?, serials?}]}`. Проводится сразу. Приход партийного товара требует `lotNumber`; списание/перемещение без `lotId` берёт партии по сроку годности; инвентаризация задаёт фактическое количество (для партий — с `lotId`). Ошибки строк: `{code, details: {line, available?, serial?}}`, например `insufficient_stock`, `serial_not_in_stock`, `serials_count`. |
+| GET | `/stock-documents/:id` | Документ со строками, партиями, серийными номерами и изменением при инвентаризации. |
+| POST | `/stock-documents/:id/cancel` | Отмена обратными движениями; не выполняется, если товар уже ушёл (`insufficient_stock`). |
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |

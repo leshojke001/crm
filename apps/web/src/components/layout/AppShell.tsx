@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Building2, Check, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, User, Users, X } from 'lucide-react';
+import { Briefcase, Building2, Check, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, ShieldCheck, User, Users, Warehouse, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -37,6 +37,8 @@ export function AppShell() {
     { to: '/clients', label: t('nav.clients'), icon: Contact, permission: 'crm.client.read' },
     { to: '/deals', label: t('nav.deals'), icon: Briefcase, permission: 'crm.deal.read' },
     { to: '/tasks', label: t('nav.tasks'), icon: CheckSquare, permission: 'task.task.read' },
+    { to: '/products', label: t('nav.products'), icon: Package, permission: 'catalog.product.read' },
+    { to: '/inventory', label: t('nav.inventory'), icon: Warehouse, permission: 'inventory.stock.read' },
     { to: '/team', label: t('nav.team'), icon: Users, permission: 'team.member.read' },
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },

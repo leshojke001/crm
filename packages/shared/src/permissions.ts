@@ -28,6 +28,13 @@ export const PERMISSIONS = {
   'task.task.create': { module: 'tasks' },
   'task.task.update': { module: 'tasks', scoped: true },
   'task.task.delete': { module: 'tasks', scoped: true },
+  'catalog.product.read': { module: 'catalog' },
+  'catalog.product.manage': { module: 'catalog' },
+  'catalog.cost.read': { module: 'catalog' },
+  'inventory.stock.read': { module: 'inventory' },
+  'inventory.document.post': { module: 'inventory' },
+  'inventory.document.cancel': { module: 'inventory' },
+  'inventory.warehouse.manage': { module: 'inventory' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -55,7 +62,8 @@ export const SYSTEM_ROLES = {
   admin: { permissions: PERMISSION_CODES, scopes: {} as Partial<Record<PermissionCode, Scope>> },
   employee: {
     permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update',
-      'crm.deal.read', 'crm.deal.create', 'crm.deal.update', 'task.task.read', 'task.task.create', 'task.task.update'] as PermissionCode[],
+      'crm.deal.read', 'crm.deal.create', 'crm.deal.update', 'task.task.read', 'task.task.create', 'task.task.update',
+      'catalog.product.read', 'inventory.stock.read'] as PermissionCode[],
     /** Employees work with all clients; narrower scopes (own / department / branch) are set per role when needed. */
     scopes: {} as Partial<Record<PermissionCode, Scope>>,
   },

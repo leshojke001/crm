@@ -41,6 +41,7 @@ export class OrganizationsService {
       })),
     );
     await tx.execute(sql`SELECT app.seed_default_pipeline(${tenantId}::uuid, ${input.defaultLocale})`);
+    await tx.execute(sql`SELECT app.seed_inventory(${tenantId}::uuid, ${input.defaultLocale})`);
     const [owner] = await tx.insert(members)
       .values({ tenantId, userId, status: 'active', isOwner: true, joinedAt: new Date() })
       .returning({ id: members.id });

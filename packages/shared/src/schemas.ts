@@ -28,7 +28,7 @@ export function updateOf<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
   for (const [k, v] of Object.entries(schema.shape)) shape[k] = ((v instanceof z.ZodDefault ? v.unwrap() : v) as z.ZodType).optional();
   return z.object(shape) as unknown as z.ZodObject<{ [K in keyof S]: z.ZodOptional<S[K] extends z.ZodDefault<infer I> ? I : S[K]> }>;
 }
-const nonEmpty = (v: object) => Object.keys(v).length > 0;
+export const nonEmpty = (v: object) => Object.keys(v).length > 0;
 
 export const slugSchema = z
   .string()
@@ -127,7 +127,7 @@ export const listQuerySchema = z.object({
 // ---------------------------------------------------------------------------
 // Company structure
 // ---------------------------------------------------------------------------
-const optText = (max: number) =>
+export const optText = (max: number) =>
   z.string().trim().max(max).transform((v) => (v === '' ? null : v)).nullable().optional();
 const digits = (v: string) => v.replace(/\s+/g, '');
 
@@ -353,7 +353,7 @@ export const timelineQuerySchema = z
 // ---------------------------------------------------------------------------
 export const STAGE_KINDS = ['open', 'won', 'lost'] as const;
 export const STAGE_COLORS = TAG_COLORS;
-const moneySchema = z
+export const moneySchema = z
   .union([z.number(), z.string()])
   .transform((v) => (typeof v === 'number' ? v : /^\d+([.,]\d{1,4})?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN))
   .refine((v) => Number.isFinite(v) && v >= 0 && v < 1e15, 'amount_invalid');
