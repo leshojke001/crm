@@ -203,6 +203,12 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 
 В заказе (`GET /orders`, `/orders/:id`): `invoiced`, `paid`, `paymentStatus: unpaid|partially_paid|paid`, список `invoices`, у возвратов — `refunded`.
 
+## Главная панель
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/dashboard?period=today\|7d\|30d\|month\|quarter\|year` | 🏢 | KPI за период (по умолчанию `30d`). Блоки есть только при праве модуля: `sales` (`sales.order.read`: `orders, revenue, avgOrder, prevOrders, prevRevenue, open{new,confirmed,shipped}, bucket: day\|week\|month, series[{bucket, revenue, orders}], top[{name, variantId, qty, amount}]`), `deals` (`crm.deal.read`, с учётом области: `open, openAmount, won, wonAmount, lost, created, winRate`), `clients` (`crm.client.read`), `tasks` (`task.task.read`, задачи текущего сотрудника), `finance` (`finance.invoice.read`: `receivable, unpaid, overdueAmount, overdue, received, refunded`), `inventory` (`inventory.stock.read`; `value` — только с `catalog.cost.read`), `team` (`team.member.read`). Суммы — в базовой валюте (`currency`), периоды — в часовом поясе организации; `prev*` — предыдущий период той же длины. |
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |
@@ -226,4 +232,5 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 |---|---|---|---|
 | GET | `/health` | 🌐 | Проверка API и БД. |
 
-Машиночитаемая спецификация OpenAPI запланирована (см. [TASKS.md](TASKS.md)).
+| GET | `/openapi.json` | 🌐 | Спецификация OpenAPI 3.1, генерируется из маршрутов и схем валидации. |
+| GET | `/api/docs/` (без `/api/v1`) | 🌐 | Интерактивная документация Swagger UI. |

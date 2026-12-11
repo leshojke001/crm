@@ -456,3 +456,10 @@ export const taskListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
+export const DASHBOARD_PERIODS = ['today', '7d', '30d', 'month', 'quarter', 'year'] as const;
+export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
+export const dashboardQuerySchema = z.object({ period: z.enum(DASHBOARD_PERIODS).default('30d') });

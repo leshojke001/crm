@@ -3,10 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Building2, MailPlus, ShieldCheck, Users } from 'lucide-react';
+import { DASHBOARD_PERIODS, type DashboardPeriod } from '@crm/shared';
 import { Alert, Badge, Card, PageHeader } from '@/components/ui/misc';
+import { Select } from '@/components/ui/form';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { Invitation, Member, Role } from '@/lib/types';
+import type { Dashboard, Invitation, Member, Role } from '@/lib/types';
+import { Kpi } from './dashboard/Kpi';
 import { LOCALE_NAMES } from '@/i18n';
 import type { Locale } from '@crm/shared';
 
@@ -28,6 +32,8 @@ export function DashboardPage() {
   const { t, i18n } = useTranslation();
   const { me, can } = useSession();
   const [resent, setResent] = useState(false);
+  const [period, setPeriod] = useState<DashboardPeriod>(() => (localStorage.getItem('dashboard.period') as DashboardPeriod | null) ?? '30d');
+  const kpi = useQuery({ queryKey: ['dashboard', period], queryFn: () => api.get<Dashboard>(`/dashboard?period=${period}`), placeholderData: (prev) => prev });
   const members = useQuery({ queryKey: ['members', ''], queryFn: () => api.get<Member[]>('/members'), enabled: can('team.member.read') });
   const invites = useQuery({ queryKey: ['invitations'], queryFn: () => api.get<Invitation[]>('/invitations'), enabled: can('team.member.invite') });
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api.get<Role[]>('/roles'), enabled: can('team.role.read') });
@@ -36,13 +42,26 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title={t('dashboard.hello', { name: me!.user.fullName.split(' ')[0] })} subtitle={org.name} />
+      <PageHeader
+        title={t('dashboard.hello', { name: me!.user.fullName.split(' ')[0] })} subtitle={org.name}
+        actions={
+          <label className="flex items-center gap-2 text-sm text-slate-500">
+            {t('dashboard.period')}
+            <Select className="w-44" value={period} onChange={(e) => { const p = e.target.value as DashboardPeriod; setPeriod(p); localStorage.setItem('dashboard.period', p); }}>
+              {DASHBOARD_PERIODS.map((p) => <option key={p} value={p}>{t(`dashboard.period_${p}`)}</option>)}
+            </Select>
+          </label>
+        }
+      />
       {!me!.user.emailVerified && (
         <Alert tone="warning" className="mb-6">
           <span>{resent ? t('dashboard.resent') : t('dashboard.verifyBanner', { email: me!.user.email })}</span>
           {!resent && <button className="ml-2 font-medium underline" onClick={() => void api.post('/auth/resend-verification').then(() => setResent(true))}>{t('dashboard.resend')}</button>}
         </Alert>
       )}
+      {kpi.error ? <Alert tone="error" className="mb-6">{errorMessage(t, kpi.error)}</Alert> : <Kpi data={kpi.data} />}
+
+      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wide text-slate-500">{t('dashboard.teamAndOrg')}</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {can('team.member.read') && <Stat label={t('dashboard.activeMembers')} value={members.data?.filter((m) => m.status === 'active').length} icon={Users} to="/team" />}
         {can('team.member.invite') && <Stat label={t('dashboard.pendingInvites')} value={invites.data?.length} icon={MailPlus} to="/team" />}
@@ -60,7 +79,6 @@ export function DashboardPage() {
             <div><dt className="text-slate-500">{t('org.timezone')}</dt><dd className="font-medium">{org.timezone}</dd></div>
             <div><dt className="text-slate-500">{t('org.created')}</dt><dd className="font-medium">{fmt.format(new Date(org.createdAt))}</dd></div>
           </dl>
-          <p className="mt-5 border-t border-slate-100 pt-4 text-xs text-slate-500">{t('dashboard.stageNote')}</p>
         </Card>
         <Card className="p-5">
           <h2 className="mb-3 font-semibold text-slate-900">{t('dashboard.quick')}</h2>

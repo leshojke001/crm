@@ -105,3 +105,6 @@ access token при 401 (обновления сериализуются меж�
 3. Таблицы — в `apps/api/src/db/schema.ts`; модуль — в `apps/api/src/modules/<module>` и в `AppModule`.
 4. Переводы прав, ошибок и экранов — в `apps/web/src/i18n/{uk,en}.ts`; пункт меню — в `AppShell` с правом.
 5. E2E-тесты API, включая изоляцию между организациями и проверку прав.
+6. Входные данные контроллера — только через `ZodPipe(<схема из @crm/shared>)`: по этим же схемам автоматически
+   строится OpenAPI (`/api/v1/openapi.json`, `modules/openapi`), так что новый маршрут сразу появляется в Swagger UI
+   (`/api/docs/`) с параметрами и правами из `@RequirePermissions`.
