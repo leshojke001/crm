@@ -72,6 +72,7 @@ export function ProductPage() {
               <InfoRow label={t('catalog.unit')}>{p.unit ? `${p.unit.code} · ${p.unit.name}` : '—'}</InfoRow>
               {p.brand && <InfoRow label={t('catalog.brand')}>{p.brand}</InfoRow>}
               <InfoRow label={t('catalog.vat')}>{p.vatRate === null ? t('catalog.noVat') : `${p.vatRate}%`}</InfoRow>
+              {p.uktzed && <InfoRow label={t(p.kind === 'service' ? 'catalog.dkpp' : 'catalog.uktzed')}><span className="font-mono">{p.uktzed}</span></InfoRow>}
               {p.tracking === 'lot' && p.shelfLifeDays && <InfoRow label={t('catalog.shelfLife')}>{p.shelfLifeDays}</InfoRow>}
               <InfoRow label={t('catalog.created')}>{date.format(new Date(p.createdAt))}{p.createdByName && ` · ${p.createdByName}`}</InfoRow>
             </dl>

@@ -248,6 +248,7 @@ export const createCompanySchema = z.object({
   name: z.string().trim().min(2).max(200),
   legalName: optText(300),
   taxId: counterpartyTaxId,
+  vatNumber: z.string().transform(digits).refine((v) => v === '' || /^\d{9,12}$/.test(v), 'vat_number_invalid').transform((v) => v || null).nullable().optional(),
   isCustomer: z.boolean().default(true),
   isSupplier: z.boolean().default(false),
   industry: optText(120),

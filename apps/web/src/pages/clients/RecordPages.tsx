@@ -100,6 +100,7 @@ export function CompanyPage() {
             <dl className="divide-y divide-slate-50">
               {c.legalName && <InfoRow label={t('clients.legalName')}>{c.legalName}</InfoRow>}
               {c.taxId && <InfoRow label={t('clients.taxId')}><span className="font-mono">{c.taxId}</span></InfoRow>}
+              {c.vatNumber && <InfoRow label={t('clients.vatNumber')}><span className="font-mono">{c.vatNumber}</span></InfoRow>}
               {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}<CallButton phone={c.phone} companyId={c.id} /></InfoRow>}
               {c.email && <InfoRow label={t('clients.email')}>{link(`mailto:${c.email}`, c.email)}</InfoRow>}
               {c.website && <InfoRow label={t('clients.website')}>{link(c.website)}</InfoRow>}

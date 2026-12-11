@@ -184,7 +184,7 @@ export class CatalogService {
       });
       const unit = us.find((u) => u.id === p.unitId);
       return {
-        id: p.id, kind: p.kind, name: p.name, brand: p.brand, description: p.description, vatRate: p.vatRate, tracking: p.tracking,
+        id: p.id, kind: p.kind, name: p.name, brand: p.brand, description: p.description, vatRate: p.vatRate, uktzed: p.uktzed, tracking: p.tracking,
         shelfLifeDays: p.shelfLifeDays, isActive: p.isActive, createdAt: p.createdAt, updatedAt: p.updatedAt,
         category: p.categoryId ? cs.find((c) => c.id === p.categoryId) ?? null : null,
         unit: unit ? { id: unit.id, code: unit.code, name: unit.name, isFractional: unit.isFractional } : null,
@@ -240,7 +240,7 @@ export class CatalogService {
     }
     const after = await this.get(id);
     const changes: Record<string, unknown> = {};
-    for (const k of ['name', 'brand', 'vatRate', 'tracking', 'isActive'] as const) if (before[k] !== after[k]) changes[k] = { from: before[k], to: after[k] };
+    for (const k of ['name', 'brand', 'vatRate', 'uktzed', 'tracking', 'isActive'] as const) if (before[k] !== after[k]) changes[k] = { from: before[k], to: after[k] };
     if (before.variants.map((v) => `${v.sku}:${v.price}`).join() !== after.variants.map((v) => `${v.sku}:${v.price}`).join()) {
       changes.variants = { from: before.variants.map((v) => `${v.sku} ${v.price}`), to: after.variants.map((v) => `${v.sku} ${v.price}`) };
     }

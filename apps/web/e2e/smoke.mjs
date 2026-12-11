@@ -600,6 +600,29 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await shot(p, '26-auto-postings');
   await p.getByRole('tab', { name: 'Журнал проводок' }).click();
   await p.getByText(/Реалізація за замовленням/).first().waitFor();
+  // ПДВ: the legal entity becomes a VAT payer; tax invoices for this month's shipments, registration recorded
+  await p.getByRole('link', { name: 'Структура компанії' }).first().click();
+  await p.getByRole('button', { name: 'Редагувати' }).first().click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Платник ПДВ').check();
+  await d.getByLabel(/ІПН платника ПДВ/).fill('143605726543');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=ІПН платника ПДВ: 143605726543');
+  await p.getByRole('link', { name: 'Бухоблік' }).first().click();
+  await p.getByRole('tab', { name: 'ПДВ' }).click();
+  await p.getByLabel('Складати податкові накладні автоматично').check();
+  await p.waitForSelector('text=Налаштування ПДВ збережено');
+  await p.getByRole('button', { name: 'Скласти пропущені' }).click();
+  await p.waitForSelector('text=/Складено документів: [1-9]/');
+  await shot(p, '27-vat-register');
+  await p.locator('tbody tr').first().click();
+  d = p.getByRole('dialog');
+  await d.getByRole('button', { name: 'Внести реєстрацію' }).click();
+  await d.getByLabel('Реєстраційний номер у ЄРПН').fill('9123456789');
+  await d.getByRole('button', { name: 'Внести реєстрацію' }).click();
+  await p.waitForSelector('text=Реєстрацію внесено');
+  await d.getByText('№ 9123456789', { exact: false }).waitFor();
+  await d.getByRole('button', { name: 'Закрити' }).last().click();
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

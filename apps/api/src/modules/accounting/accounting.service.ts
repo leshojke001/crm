@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { accountCardQuerySchema, createAccountSchema, createJournalEntrySchema, journalQuerySchema, periodSchema, trialBalanceQuerySchema, updateAccountSchema } from '@crm/shared';
 import { Errors, pgCode } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
-import { accounts, coaTemplates, companies, fiscalPeriods, journalEntries, journalLines, legalEntities } from '../../db/schema';
+import { accounts, coaTemplates, companies, fiscalPeriods, invoices, journalEntries, journalLines, legalEntities } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { memberNames } from '../crm/access';
 
@@ -158,6 +158,15 @@ export class AccountingService {
       companyId: l.companyId ?? null, memo: l.memo ?? null,
     })));
     return entry!;
+  }
+
+  /** The legal entity of each order: the one on its (non-void) invoice, otherwise the organization's default. */
+  async entityOfOrders(orderIds: string[]) {
+    const tx = this.db.tx;
+    const [def] = await tx.select({ id: legalEntities.id }).from(legalEntities).where(and(eq(legalEntities.isDefault, true), isNull(legalEntities.deletedAt)));
+    const inv = orderIds.length ? await tx.select({ orderId: invoices.orderId, le: invoices.legalEntityId }).from(invoices)
+      .where(and(inArray(invoices.orderId, orderIds), ne(invoices.status, 'void'))) : [];
+    return { def: def?.id ?? null, of: (orderId: string) => inv.find((i) => i.orderId === orderId && i.le)?.le ?? def?.id ?? null };
   }
 
   /** Reversal ("сторно"): a new entry with the sides swapped, dated today (or the given date) in an open month. */

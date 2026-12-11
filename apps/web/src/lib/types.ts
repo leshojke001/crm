@@ -127,7 +127,7 @@ export interface CompanyRow {
 }
 
 export interface Company {
-  id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
+  id: string; name: string; legalName: string | null; taxId: string | null; vatNumber: string | null; isCustomer: boolean; isSupplier: boolean;
   industry: string | null; website: string | null; email: string | null; phone: string | null; address: string | null;
   description: string | null; currency: string | null; paymentTermsDays: number;
   priceListId: string | null; priceList?: { id: string; name: string } | null; defaultDiscountPct: number;
@@ -192,7 +192,7 @@ export interface VariantRow {
   costPrice?: number | null; onHand: number; reserved: number; low: boolean;
 }
 export interface ProductRow {
-  id: string; kind: 'goods' | 'service'; name: string; brand: string | null; description: string | null; vatRate: number | null; tracking: Tracking;
+  id: string; kind: 'goods' | 'service'; name: string; brand: string | null; description: string | null; vatRate: number | null; uktzed: string | null; tracking: Tracking;
   shelfLifeDays: number | null; isActive: boolean; createdAt: string; updatedAt: string; category: { id: string; name: string } | null;
   unit: { id: string; code: string; name: string; isFractional: boolean } | null; variants: VariantRow[]; low: boolean; onHand?: number;
 }
@@ -402,5 +402,18 @@ export interface AccountCard {
 export type PostingAccountKey = 'receivable' | 'revenueGoods' | 'revenueServices' | 'vat' | 'cogs' | 'inventory' | 'bank' | 'cash';
 export interface PostingSettings {
   isEnabled: boolean; startDate: string; accounts: Record<PostingAccountKey, string>; lastError: string | null; lastErrorAt: string | null; pending: number;
+}
+export interface VatSettings { vatPayer: boolean; isEnabled: boolean; startDate: string; lastError: string | null; lastErrorAt: string | null }
+export interface TaxInvoiceLine { name: string; uktzed: string | null; unit: string; qty: number; price: number; base: number; vatRate: number | null; vat: number }
+export interface TaxInvoice {
+  id: string; kind: 'tax_invoice' | 'adjustment'; number: number; issueDate: string; firstEvent: 'shipment' | 'payment' | 'return'; status: 'draft' | 'registered' | 'canceled';
+  buyer: { companyId: string | null; name: string; vatNumber: string; nonPayer: boolean }; order: { id: string; number: number } | null; invoice: { id: string; number: number } | null;
+  returnId: string | null; correctsId: string | null; total: number; baseAmount: number; vatAmount: number; currency: string; lines: TaxInvoiceLine[];
+  deadline: string; overdue: boolean; registrationNo: string | null; registeredOn: string | null; cancelReason: string | null; createdBy: string | null; createdAt: string;
+  seller?: { name: string; taxId: string | null; vatNumber: string | null; address: string | null }; corrects?: { id: string; number: number; issueDate: string } | null;
+}
+export interface TaxRegister {
+  items: TaxInvoice[];
+  summary: { invoices: { count: number; base: number; vat: number }; adjustments: { count: number; base: number; vat: number }; liabilities: number; unregistered: number };
 }
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }

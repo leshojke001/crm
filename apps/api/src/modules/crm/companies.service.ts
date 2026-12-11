@@ -16,7 +16,7 @@ type ListQuery = z.output<typeof clientListQuerySchema>;
 type Company = typeof companies.$inferSelect;
 
 const AUDITED: (keyof Company)[] = [
-  'name', 'legalName', 'taxId', 'isCustomer', 'isSupplier', 'industry', 'website', 'email', 'phone', 'address',
+  'name', 'legalName', 'taxId', 'vatNumber', 'isCustomer', 'isSupplier', 'industry', 'website', 'email', 'phone', 'address',
   'currency', 'paymentTermsDays', 'priceListId', 'defaultDiscountPct', 'creditLimit', 'isBlocked', 'blockReason', 'blockOnOverdue', 'ownerId', 'branchId',
 ];
 const CREDIT = ['creditLimit', 'isBlocked', 'blockReason', 'blockOnOverdue'] as const;
