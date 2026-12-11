@@ -39,6 +39,7 @@ export const PERMISSIONS = {
   'sales.order.manage': { module: 'orders' },
   'sales.order.ship': { module: 'orders' },
   'sales.return.manage': { module: 'orders' },
+  'sales.pricing.manage': { module: 'b2b' },
   'finance.invoice.read': { module: 'finance' },
   'finance.invoice.manage': { module: 'finance' },
   'finance.payment.create': { module: 'finance' },

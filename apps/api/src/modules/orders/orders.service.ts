@@ -6,7 +6,7 @@ import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import {
-  companies, contacts, deals, invoices, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, tenants, units, warehouses,
+  companies, contacts, deals, invoices, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, units, warehouses,
   type OrderStatus,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -14,6 +14,7 @@ import { assertActiveMember, likePattern, memberNames, requireClient } from '../
 import { nextNumber } from '../catalog/catalog.service';
 import { InventoryService } from '../catalog/inventory.service';
 import { FinanceService } from '../finance/finance.service';
+import { PricingService } from '../pricing/pricing.service';
 
 type ItemInput = z.output<typeof createOrderSchema>['items'][number];
 type Order = typeof orders.$inferSelect;
@@ -23,7 +24,7 @@ const itemError = (code: string, line: number, extra: Record<string, unknown> = 
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly finance: FinanceService) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly finance: FinanceService, private readonly pricing: PricingService) {}
 
   // ---------------------------------------------------------------- reading
   async list(q: z.output<typeof orderListQuerySchema>) {
@@ -133,7 +134,7 @@ export class OrdersService {
     const ownerId = input.ownerId === undefined ? me.id : input.ownerId;
     if (ownerId && ownerId !== me.id) await assertActiveMember(this.db, ownerId);
     const warehouseId = await this.warehouseFor(input.warehouseId);
-    const currency = input.currency ?? (await this.baseCurrency());
+    const currency = input.currency ?? (await this.pricing.defaultCurrency(input.companyId));
     const number = await nextNumber(this.db, 'order');
     const [o] = await tx.insert(orders).values({
       tenantId: me.tenantId, number, warehouseId, ownerId, currency, companyId: input.companyId ?? null, contactId: input.contactId ?? null,
@@ -283,17 +284,29 @@ export class OrdersService {
       productName: products.name, productDeleted: products.deletedAt, vatRate: products.vatRate, unit: units.code, isFractional: units.isFractional,
     }).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId)).innerJoin(units, eq(units.id, products.unitId))
       .where(inArray(productVariants.id, [...new Set(input.map((i) => i.variantId))]));
-    let subtotal = 0, discountTotal = 0, taxTotal = 0, total = 0;
-    const values = input.map((it, k) => {
+    input.forEach((it, k) => {
       const v = vs.find((x) => x.id === it.variantId);
       if (!v || v.deletedAt || v.productDeleted) throw itemError('variant_not_found', k + 1);
+    });
+    // the customer's price and discount where the line does not say
+    const open = input.filter((it) => it.unitPrice === undefined || it.discountPct === undefined);
+    const resolved = open.length
+      ? (await this.pricing.resolve({ companyId: o.companyId, currency: o.currency as never, items: open.map((it) => ({ variantId: it.variantId, qty: it.qty })) })).items
+      : [];
+    let subtotal = 0, discountTotal = 0, taxTotal = 0, total = 0;
+    let r = 0;
+    const values = input.map((it, k) => {
+      const v = vs.find((x) => x.id === it.variantId)!;
       if (!v.isFractional && !Number.isInteger(it.qty)) throw itemError('qty_fractional', k + 1);
-      const unitPrice = it.unitPrice ?? v.price;
-      const p = priceLine(it.qty, unitPrice, it.discountPct, v.vatRate);
+      const auto = it.unitPrice === undefined || it.discountPct === undefined ? resolved[r++] : undefined;
+      const unitPrice = it.unitPrice ?? auto?.unitPrice;
+      if (unitPrice === undefined || unitPrice === null) throw itemError('price_missing', k + 1, { currency: o.currency });
+      const discountPct = it.discountPct ?? auto?.discountPct ?? 0;
+      const p = priceLine(it.qty, unitPrice, discountPct, v.vatRate);
       subtotal += p.gross; discountTotal += p.discount; taxTotal += p.tax; total += p.total;
       return {
         tenantId: me.tenantId, orderId: o.id, lineNo: k + 1, variantId: v.id, name: v.name ? `${v.productName} · ${v.name}` : v.productName, sku: v.sku, unit: v.unit,
-        qty: it.qty, unitPrice, discountPct: it.discountPct, vatRate: v.vatRate, discountTotal: p.discount, taxTotal: p.tax, lineTotal: p.total,
+        qty: it.qty, unitPrice, discountPct, vatRate: v.vatRate, discountTotal: p.discount, taxTotal: p.tax, lineTotal: p.total,
       };
     });
     await tx.insert(orderItems).values(values);
@@ -349,10 +362,5 @@ export class OrdersService {
     if (d.companyId) await requireClient(this.db, 'company', d.companyId).catch(() => { throw Errors.badRequest('company_not_found'); });
     if (d.contactId) await requireClient(this.db, 'contact', d.contactId).catch(() => { throw Errors.badRequest('contact_not_found'); });
     if (d.dealId) await requireClient(this.db, 'deal', d.dealId).catch(() => { throw Errors.badRequest('deal_not_found'); });
-  }
-
-  private async baseCurrency() {
-    const [t] = await this.db.tx.select({ c: tenants.baseCurrency }).from(tenants).where(eq(tenants.id, currentMember().tenantId));
-    return t!.c;
   }
 }

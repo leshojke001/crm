@@ -18,8 +18,8 @@ const pctSchema = z
 export const orderItemInputSchema = z.object({
   variantId: uuidSchema,
   qty: qtySchema.refine((v) => v > 0, 'qty_invalid'),
-  unitPrice: moneySchema.optional(),          // default: the variant's price
-  discountPct: pctSchema.default(0),
+  unitPrice: moneySchema.optional(),          // default: the customer's price (price list, else the variant's price)
+  discountPct: pctSchema.optional(),          // default: the customer's best discount (personal or a discount rule)
 });
 
 export const createOrderSchema = z.object({
@@ -28,7 +28,7 @@ export const createOrderSchema = z.object({
   dealId: uuidSchema.nullable().optional(),
   warehouseId: uuidSchema.optional(),         // default: the main warehouse
   ownerId: uuidSchema.nullable().optional(),  // default: the creator
-  currency: currencySchema.optional(),        // default: the organization's base currency
+  currency: currencySchema.optional(),        // default: the customer's price list / settlement currency, else the base currency
   deliveryAddress: optText(500),
   comment: optText(2000),
   items: z.array(orderItemInputSchema).min(1).max(300),

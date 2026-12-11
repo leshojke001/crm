@@ -129,7 +129,7 @@ export interface CompanyRow {
 export interface Company {
   id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
   industry: string | null; website: string | null; email: string | null; phone: string | null; address: string | null;
-  description: string | null; currency: string | null; paymentTermsDays: number; ownerId: string | null; ownerName: string | null;
+  description: string | null; currency: string | null; paymentTermsDays: number; priceListId: string | null; discountPct: number; ownerId: string | null; ownerName: string | null;
   branchId: string | null; branch: { id: string; name: string } | null; createdByName: string | null;
   customFields: Record<string, unknown>; tags: TagRef[]; createdAt: string; updatedAt: string;
   contacts: { contactId: string; firstName: string | null; lastName: string | null; middleName: string | null; email: string | null; phone: string | null; position: string | null; role: string | null; isPrimary: boolean }[];
@@ -278,3 +278,32 @@ export interface Dashboard {
   inventory?: { products: number; inStock: number; low: number; expiring: number; value?: number };
   team?: { active: number; total: number };
 }
+
+// ---------------------------------------------------------------- B2B pricing
+export interface PriceList {
+  id: string; name: string; currency: string; baseKind: 'price' | 'cost'; adjustPct: number; isActive: boolean; comment: string | null;
+  createdAt: string; updatedAt: string; itemCount: number;
+}
+export interface PriceListRow extends PriceList { companyCount: number }
+export interface PriceListCard extends PriceList { companies: { id: string; name: string; discountPct: number }[]; createdByName: string | null }
+export interface PriceTier { minQty: number; price: number }
+export interface PricedVariant {
+  variantId: string; productId: string; name: string; sku: string; barcode: string | null; unit: string; vatRate: number | null;
+  basePrice: number; currency: string; costPrice?: number | null;
+}
+export interface PriceListItem extends PricedVariant { tiers: PriceTier[] }
+export interface DiscountRule {
+  id: string; name: string; discountPct: number; minQty: number | null; validFrom: string | null; validTo: string | null; isActive: boolean; inEffect: boolean;
+  company: { id: string; name: string | null } | null; category: { id: string; name: string | null } | null; product: { id: string; name: string | null } | null;
+  createdAt: string;
+}
+export interface CompanyTerms {
+  priceList: { id: string; name: string; currency: string; isActive: boolean; baseKind: 'price' | 'cost'; adjustPct: number } | null;
+  discountPct: number; paymentTermsDays: number; currency: string | null; rules: DiscountRule[];
+}
+export interface ResolvedPrice {
+  variantId: string; qty: number; unitPrice: number | null; basePrice: number; baseCurrency: string; priceSource: 'base' | 'list' | 'list_rule';
+  discountPct: number; discountSource: 'none' | 'personal' | 'rule'; ruleId: string | null; ruleName: string | null;
+}
+export interface Resolved { currency: string; date: string; priceList: { id: string; name: string } | null; items: ResolvedPrice[] }
+export interface PriceSheet { currency: string; priceListId: string | null; rows: (PricedVariant & { price: number | null; discountPct: number; finalPrice: number | null; tiers: PriceTier[] })[] }
