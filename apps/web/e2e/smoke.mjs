@@ -635,6 +635,10 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.locator('th', { hasText: 'Співробітник' }).waitFor();
   await p.locator('tbody tr').first().waitFor();
   await shot(p, '29-analytics-team');
+  await p.getByRole('tab', { name: 'Клієнти' }).click();
+  await p.getByText('Купували за період').waitFor();
+  await p.getByText('Клієнти за виручкою').waitFor();
+  await shot(p, '30-analytics-clients');
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

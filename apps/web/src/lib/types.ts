@@ -430,4 +430,17 @@ export interface TeamKpiRow {
   newClients?: number;
 }
 export interface TeamReport { from: string; to: string; currency: string; all: boolean; withCost: boolean; rows: TeamKpiRow[] }
+export interface ClientRef { key: string; type: 'company' | 'contact'; id: string; name: string }
+export interface ClientsReport {
+  from: string; to: string; currency: string;
+  summary: {
+    clients: number; revenue: number; new: number; returning: number; newRevenue: number; lapsed: number;
+    abc: Record<'A' | 'B' | 'C', { clients: number; revenue: number }>; segments: Record<string, number>;
+  };
+  rows: (ClientRef & {
+    orders: number; revenue: number; net: number; avgOrder: number; share: number; firstOn: string; lastOn: string; ordersEver: number; daysSinceLast: number;
+    abc: 'A' | 'B' | 'C'; rfm: { r: number; f: number; m: number }; segment: string; isNew: boolean;
+  })[];
+  lapsed: (ClientRef & { lastOn: string; ordersEver: number; revenueEver: number })[];
+}
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }

@@ -1,27 +1,28 @@
 import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
-import { SALES_GROUPS, type SalesGroup } from '@crm/shared';
+import { CLIENT_SEGMENTS, SALES_GROUPS, type SalesGroup } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
-import { Alert, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
+import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { Tabs } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { SalesReport, TeamReport } from '@/lib/types';
+import type { ClientRef, ClientsReport, SalesReport, TeamReport } from '@/lib/types';
 import { Delta, useFormat } from '../dashboard/Kpi';
 import { RevenueChart, useBucketLabel } from '../dashboard/RevenueChart';
 import { RangePicker, downloadCsv, useRange } from './common';
 
-type Tab = 'sales' | 'team';
+type Tab = 'sales' | 'team' | 'clients';
 
 /** Reports: sales (more tabs follow: team, clients, stock). */
 export function AnalyticsPage() {
   const { t } = useTranslation();
   const { can } = useSession();
-  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }, { id: 'team', label: t('analytics.team'), perm: null }] as const)
+  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }, { id: 'team', label: t('analytics.team'), perm: null }, { id: 'clients', label: t('analytics.clients'), perm: 'crm.client.read' }] as const)
     .filter((x) => !x.perm || can(x.perm));
   const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'sales');
   return (
@@ -30,6 +31,7 @@ export function AnalyticsPage() {
       {tabs.length > 1 && <Tabs<Tab> value={tab} onChange={setTab} tabs={tabs.map((x) => ({ id: x.id, label: x.label }))} />}
       {tab === 'sales' && <SalesTab />}
       {tab === 'team' && <TeamTab />}
+      {tab === 'clients' && <ClientsTab />}
     </>
   );
 }
@@ -182,6 +184,100 @@ function TeamTab() {
         )}
       </Card>
       <p className="text-xs text-slate-500">{t('analytics.teamNote')}</p>
+    </div>
+  );
+}
+
+function ClientLink({ c }: { c: ClientRef }) {
+  return c.type === 'company'
+    ? <Link to="/clients/companies/$id" params={{ id: c.id }} className="text-brand-700 hover:underline">{c.name}</Link>
+    : <Link to="/clients/contacts/$id" params={{ id: c.id }} className="text-brand-700 hover:underline">{c.name}</Link>;
+}
+
+const SEGMENT_TONE: Record<string, 'green' | 'brand' | 'amber' | 'red' | 'gray'> = { champions: 'green', loyal: 'green', new: 'brand', promising: 'brand', at_risk: 'red', sleeping: 'gray' };
+
+function ClientsTab() {
+  const { t, i18n } = useTranslation();
+  const r = useRange('quarter');
+  const [segment, setSegment] = useState<string>('');
+  const q = useQuery({
+    queryKey: ['analytics-clients', r.range], placeholderData: keepPreviousData,
+    queryFn: () => api.get<ClientsReport>(`/analytics/clients?from=${r.range.from}&to=${r.range.to}`),
+  });
+  const d = q.data;
+  const f = useFormat(d?.currency ?? 'UAH');
+  const pct = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  const day = (x: string) => date.format(new Date(`${x}T12:00:00`));
+  const rows = d?.rows.filter((x) => !segment || x.segment === segment) ?? [];
+  const exportCsv = () => d && downloadCsv(`clients-${d.from}-${d.to}.csv`,
+    [t('analytics.client'), t('analytics.orders'), t('analytics.revenue'), t('analytics.avgOrder'), t('analytics.share'), 'ABC', 'R', 'F', 'M', t('analytics.segment'), t('analytics.firstOrder'), t('analytics.lastOrder')],
+    rows.map((x) => [x.name, x.orders, x.revenue, x.avgOrder, x.share, x.abc, x.rfm.r, x.rfm.f, x.rfm.m, t(`analytics.seg_${x.segment}`), x.firstOn, x.lastOn]));
+  return (
+    <div className="space-y-4">
+      <RangePicker r={r} />
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.buyers')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{f.num(d!.summary.clients)}</div>
+            <div className="mt-1 text-xs text-slate-500">{t('analytics.newReturning', { n: d!.summary.new, r: d!.summary.returning })}</div></Card>
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.newRevenue')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{f.money(d!.summary.newRevenue)}</div>
+            <div className="mt-1 text-xs text-slate-500">{d!.summary.revenue ? `${pct.format((d!.summary.newRevenue / d!.summary.revenue) * 100)}% ${t('analytics.ofRevenue')}` : ''}</div></Card>
+          <Card className="p-4"><div className="text-sm text-slate-500">ABC</div>
+            <div className="mt-1 space-y-0.5 text-sm">{(['A', 'B', 'C'] as const).map((c) => (
+              <div key={c} className="flex justify-between gap-2"><span><b>{c}</b> · {t('analytics.clientsCount', { n: d!.summary.abc[c].clients })}</span><span className="tabular-nums">{f.money(d!.summary.abc[c].revenue)}</span></div>))}</div></Card>
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.lapsed')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{f.num(d!.summary.lapsed)}</div>
+            <div className="mt-1 text-xs text-slate-500">{t('analytics.lapsedHint')}</div></Card>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant={segment ? 'ghost' : 'secondary'} onClick={() => setSegment('')}>{t('analytics.allSegments')} · {d!.rows.length}</Button>
+          {CLIENT_SEGMENTS.filter((s) => d!.summary.segments[s]).map((s) => (
+            <Button key={s} size="sm" variant={segment === s ? 'secondary' : 'ghost'} title={t(`analytics.segHint_${s}`)} onClick={() => setSegment(s)}>{t(`analytics.seg_${s}`)} · {d!.summary.segments[s]}</Button>
+          ))}
+        </div>
+        <Card className="overflow-x-auto">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+            <span className="text-sm font-medium text-slate-700">{segment ? t(`analytics.segHint_${segment}`) : t('analytics.clientsRanked')}</span>
+            <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!rows.length}><Download className="h-4 w-4" />{t('analytics.exportCsv')}</Button>
+          </div>
+          {!rows.length ? <EmptyState>{t('analytics.noSales')}</EmptyState> : (
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="text-xs uppercase text-slate-500"><tr>
+                <th className="px-4 py-2">{t('analytics.client')}</th><th className="px-3 py-2 text-right">{t('analytics.orders')}</th><th className="px-3 py-2 text-right">{t('analytics.revenue')}</th>
+                <th className="px-3 py-2 text-right">{t('analytics.avgOrder')}</th><th className="px-3 py-2 text-right">{t('analytics.share')}</th><th className="px-3 py-2">ABC</th>
+                <th className="px-3 py-2" title={t('analytics.rfmHint')}>RFM</th><th className="px-3 py-2">{t('analytics.segment')}</th><th className="px-3 py-2">{t('analytics.lastOrder')}</th>
+              </tr></thead>
+              <tbody className="divide-y divide-slate-50">
+                {rows.map((x) => (
+                  <tr key={x.key}>
+                    <td className="px-4 py-2"><ClientLink c={x} /></td><td className="px-3 py-2 text-right">{x.orders}</td><td className="px-3 py-2 text-right">{f.money(x.revenue)}</td>
+                    <td className="px-3 py-2 text-right">{f.money(x.avgOrder)}</td><td className="px-3 py-2 text-right">{pct.format(x.share)}%</td>
+                    <td className="px-3 py-2"><Badge tone={x.abc === 'A' ? 'green' : x.abc === 'B' ? 'amber' : 'gray'}>{x.abc}</Badge></td>
+                    <td className="px-3 py-2 font-mono text-xs">{x.rfm.r}{x.rfm.f}{x.rfm.m}</td>
+                    <td className="px-3 py-2"><Badge tone={SEGMENT_TONE[x.segment] ?? 'gray'}>{t(`analytics.seg_${x.segment}`)}</Badge></td>
+                    <td className="whitespace-nowrap px-3 py-2">{day(x.lastOn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        {d!.lapsed.length > 0 && (
+          <Card className="overflow-x-auto">
+            <div className="border-b border-slate-100 px-4 py-2 text-sm font-medium text-slate-700">{t('analytics.lapsedTitle')}</div>
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="text-xs uppercase text-slate-500"><tr><th className="px-4 py-2">{t('analytics.client')}</th><th className="px-3 py-2">{t('analytics.lastOrder')}</th>
+                <th className="px-3 py-2 text-right">{t('analytics.ordersEver')}</th><th className="px-3 py-2 text-right">{t('analytics.revenueEver')}</th></tr></thead>
+              <tbody className="divide-y divide-slate-50">
+                {d!.lapsed.map((x) => (
+                  <tr key={x.key}><td className="px-4 py-2"><ClientLink c={x} /></td><td className="px-3 py-2">{day(x.lastOn)}</td>
+                    <td className="px-3 py-2 text-right">{x.ordersEver}</td><td className="px-3 py-2 text-right">{f.money(x.revenueEver)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+        <p className="text-xs text-slate-500">{t('analytics.clientsNote')}</p>
+      </>}
     </div>
   );
 }

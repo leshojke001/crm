@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { sql, type SQL } from 'drizzle-orm';
+import { inArray, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { autoBucket, type salesReportQuerySchema, type teamReportQuerySchema } from '@crm/shared';
+import { abcClasses, autoBucket, quintile, rfmSegment, type clientsReportQuerySchema, type salesReportQuerySchema, type teamReportQuerySchema } from '@crm/shared';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
+import { companies, contacts } from '../../db/schema';
 
 const TZ = sql`(SELECT timezone FROM platform.tenants WHERE id = app.current_tenant_id())`;
 const n = (v: unknown) => Number(v ?? 0);
@@ -32,7 +33,7 @@ export class AnalyticsService {
   private salesLines(currency: string, from: string, to: string) {
     return sql`
       lines AS (
-        SELECT o.id AS order_id, o.owner_id, o.company_id, i.variant_id, max(i.name) AS name, max(p.category_id::text)::uuid AS category_id,
+        SELECT o.id AS order_id, o.owner_id, o.company_id, o.contact_id, i.variant_id, max(i.name) AS name, max(p.category_id::text)::uuid AS category_id,
                (o.shipped_at AT TIME ZONE ${TZ})::date AS day,
                sum(i.qty - i.qty_returned) AS qty,
                sum(i.line_total * (i.qty - i.qty_returned) / i.qty) AS revenue,
@@ -173,5 +174,71 @@ export class AnalyticsService {
       // former employees only when they did something in the period
       .filter((r) => r.active || [r.sales?.orders, r.deals?.created, r.deals?.won, r.tasks?.done, r.calls?.outgoing, r.calls?.answered, r.newClients].some((v) => v));
     return { from: q.from, to: q.to, currency, all, withCost, rows };
+  }
+
+  /**
+   * Clients (a company, or a contact for orders without a company) who bought in the period, ranked by revenue,
+   * with ABC class, RFM scores (recency of the last purchase, number of orders, revenue — 1..5 among these clients),
+   * a segment, and whether the first purchase ever was in the period. Lapsed: bought before, not in the period.
+   */
+  async clients(q: z.output<typeof clientsReportQuerySchema>) {
+    const currency = await this.currency();
+    const client = sql`coalesce('c:' || x.company_id::text, 'p:' || x.contact_id::text)`;
+    const rows = (await this.db.tx.execute<Record<string, unknown>>(sql`
+      WITH ${this.salesLines(currency, q.from, q.to)},
+      per AS (SELECT ${client} AS key, count(DISTINCT x.order_id) AS orders, sum(x.revenue) AS revenue, sum(x.net) AS net
+              FROM x WHERE coalesce(x.company_id, x.contact_id) IS NOT NULL GROUP BY 1),
+      hist AS (SELECT coalesce('c:' || o.company_id::text, 'p:' || o.contact_id::text) AS key,
+                      min(o.shipped_at AT TIME ZONE ${TZ})::date AS first_on, max(o.shipped_at AT TIME ZONE ${TZ})::date AS last_on, count(*) AS orders_ever
+               FROM app.orders o WHERE o.status IN ('shipped', 'completed') AND o.shipped_at < ${at(addDays(q.to, 1))}
+                 AND coalesce(o.company_id, o.contact_id) IS NOT NULL GROUP BY 1)
+      SELECT per.*, hist.first_on, hist.last_on, hist.orders_ever FROM per JOIN hist USING (key) ORDER BY per.revenue DESC`)).rows;
+    const lapsed = (await this.db.tx.execute<Record<string, unknown>>(sql`
+      SELECT coalesce('c:' || o.company_id::text, 'p:' || o.contact_id::text) AS key, max(o.shipped_at AT TIME ZONE ${TZ})::date AS last_on, count(*) AS orders_ever,
+             sum(o.total - o.returned_total) FILTER (WHERE o.currency = ${currency}) AS revenue_ever
+      FROM app.orders o WHERE o.status IN ('shipped', 'completed') AND coalesce(o.company_id, o.contact_id) IS NOT NULL
+      GROUP BY 1 HAVING max(o.shipped_at) < ${at(q.from)}
+      ORDER BY max(o.shipped_at) DESC LIMIT 50`)).rows;
+    const lapsedCount = Number((await this.db.tx.execute<{ c: string }>(sql`
+      SELECT count(*) AS c FROM (SELECT 1 FROM app.orders o WHERE o.status IN ('shipped', 'completed') AND coalesce(o.company_id, o.contact_id) IS NOT NULL
+        GROUP BY coalesce(o.company_id, o.contact_id) HAVING max(o.shipped_at) < ${at(q.from)}) t`)).rows[0]!.c);
+    const names = await this.clientNames([...rows, ...lapsed].map((r) => r.key as string));
+    const toDay = Date.parse(`${q.to}T00:00:00Z`);
+    const recency = rows.map((r) => (toDay - Date.parse(`${r.last_on as string}T00:00:00Z`)) / 864e5);
+    const freq = rows.map((r) => n(r.orders)), money = rows.map((r) => n(r.revenue));
+    const abc = abcClasses(money);
+    const total = money.reduce((a, b) => a + b, 0);
+    const out = rows.map((r, i) => {
+      const isNew = (r.first_on as string) >= q.from;
+      const R = quintile(-recency[i]!, recency.map((x) => -x)), F = quintile(freq[i]!, freq), M = quintile(money[i]!, money);
+      return {
+        key: r.key as string, ...names.get(r.key as string)!, orders: n(r.orders), revenue: r2(n(r.revenue)), net: r2(n(r.net)),
+        avgOrder: n(r.orders) ? r2(n(r.revenue) / n(r.orders)) : 0, share: total ? Math.round((n(r.revenue) / total) * 1000) / 10 : 0,
+        firstOn: r.first_on as string, lastOn: r.last_on as string, ordersEver: n(r.orders_ever), daysSinceLast: Math.round(recency[i]!),
+        abc: abc[i]!, rfm: { r: R, f: F, m: M }, segment: rfmSegment(R, F, isNew), isNew,
+      };
+    });
+    const count = (k: string, v: unknown) => out.filter((x) => (x as Record<string, unknown>)[k] === v).length;
+    const rev = (k: string, v: unknown) => r2(out.filter((x) => (x as Record<string, unknown>)[k] === v).reduce((a, x) => a + x.revenue, 0));
+    return {
+      from: q.from, to: q.to, currency,
+      summary: {
+        clients: out.length, revenue: r2(total), new: count('isNew', true), returning: count('isNew', false), newRevenue: rev('isNew', true), lapsed: lapsedCount,
+        abc: Object.fromEntries((['A', 'B', 'C'] as const).map((c) => [c, { clients: count('abc', c), revenue: rev('abc', c) }])),
+        segments: Object.fromEntries(['champions', 'loyal', 'new', 'promising', 'at_risk', 'sleeping'].map((sg) => [sg, count('segment', sg)])),
+      },
+      rows: out,
+      lapsed: lapsed.map((r) => ({ key: r.key as string, ...names.get(r.key as string)!, lastOn: r.last_on as string, ordersEver: n(r.orders_ever), revenueEver: r2(n(r.revenue_ever)) })),
+    };
+  }
+
+  private async clientNames(keys: string[]) {
+    const ids = (p: string) => [...new Set(keys.filter((k) => k.startsWith(p)).map((k) => k.slice(2)))];
+    const co = ids('c:'), ct = ids('p:');
+    const out = new Map<string, { type: 'company' | 'contact'; id: string; name: string }>();
+    if (co.length) for (const r of await this.db.tx.select({ id: companies.id, name: companies.name }).from(companies).where(inArray(companies.id, co))) out.set(`c:${r.id}`, { type: 'company', id: r.id, name: r.name });
+    if (ct.length) for (const r of await this.db.tx.select({ id: contacts.id, name: sql<string>`coalesce(nullif(trim(coalesce(${contacts.lastName}, '') || ' ' || coalesce(${contacts.firstName}, '')), ''), ${contacts.email}::text, ${contacts.phone})` }).from(contacts).where(inArray(contacts.id, ct))) out.set(`p:${r.id}`, { type: 'contact', id: r.id, name: r.name });
+    for (const k of keys) if (!out.has(k)) out.set(k, { type: k.startsWith('c:') ? 'company' : 'contact', id: k.slice(2), name: '—' });
+    return out;
   }
 }
