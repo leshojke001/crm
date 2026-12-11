@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Alert, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -65,7 +65,10 @@ export function TasksPage() {
   return (
     <>
       <PageHeader title={t('tasks.title')} subtitle={t('tasks.subtitle')}
-        actions={can('task.task.create') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{t('tasks.add')}</Button>} />
+        actions={<>
+          {can('automation.rule.manage') && <Button variant="ghost" onClick={() => void navigate({ to: '/tasks/automation' })}><Zap className="h-4 w-4" />{t('automation.title')}</Button>}
+          {can('task.task.create') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{t('tasks.add')}</Button>}
+        </>} />
       <Tabs<View> value={view} onChange={(v) => go({ view: v })} tabs={[
         { id: 'mine', label: t('tasks.mine') }, { id: 'delegated', label: t('tasks.delegated') }, { id: 'all', label: t('tasks.all') },
       ]} />

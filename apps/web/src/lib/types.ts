@@ -374,3 +374,10 @@ export interface CallRow {
   member: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; company: { id: string; name: string } | null;
   startedAt: string; waitSec: number | null; talkSec: number | null; hasRecording: boolean; taskId: string | null;
 }
+export interface AutomationRule {
+  id: string; name: string; event: string; isActive: boolean;
+  conditions: { pipelineId?: string | null; stageId?: string | null; minAmount?: number | null; shipmentStatus?: string | null };
+  title: string; description: string | null; assignee: 'owner' | 'actor' | 'member'; memberId: string | null; dueInHours: number | null; priority: number;
+  member: { id: string; name: string | null } | null; runs: number; lastRunAt: string | null; lastError: string | null; lastErrorAt: string | null;
+  createdBy: { id: string; name: string | null } | null; createdAt: string; updatedAt: string;
+}

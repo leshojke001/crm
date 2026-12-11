@@ -24,6 +24,7 @@ import { DealsPage } from '@/pages/deals/DealsPage';
 import { PipelinesPage } from '@/pages/deals/PipelinesPage';
 import { TasksPage } from '@/pages/tasks/TasksPage';
 import { CallsPage } from '@/pages/telephony/CallsPage';
+import { AutomationPage } from '@/pages/automation/AutomationPage';
 import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
 import { ProductPage } from '@/pages/catalog/ProductPage';
 import { ProductsPage } from '@/pages/catalog/ProductsPage';
@@ -90,6 +91,7 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/deals/pipelines', component: guarded('crm.pipeline.manage', PipelinesPage) }),
     createRoute({ getParentRoute: () => app, path: '/deals/$id', component: guarded('crm.deal.read', DealPage) }),
     createRoute({ getParentRoute: () => app, path: '/tasks', component: guarded('task.task.read', TasksPage) }),
+    createRoute({ getParentRoute: () => app, path: '/tasks/automation', component: guarded('automation.rule.manage', AutomationPage) }),
     createRoute({ getParentRoute: () => app, path: '/calls', component: guarded('crm.client.read', CallsPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders', component: guarded('sales.order.read', OrdersPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders/new', component: guarded('sales.order.manage', OrderForm) }),

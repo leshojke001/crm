@@ -287,6 +287,16 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/calls/:id/recording` | 🏢 (`crm.client.read`) | `{url}` — ссылка на запись (у Binotel временная, запрашивается сейчас); `recording_not_found`. |
 | POST | `/telephony/webhook/:token` | 🌐 | Уведомления АТС. Binotel: form-поля `requestType` (`receivedTheCall`, `answeredTheCall`, `apiCallCompleted` с `callDetails[…]`). Ringostat: JSON `{event: start\|end, call_id: $cdr_id, type: $call_type, caller: $caller, callee: $dst, status: $disposition, duration: $billsec, record: $recording_wav, employee: $staffid, date: $calldate}`. Неизвестный токен — 404. |
 
+## Автоматизация
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/automation-rules` | 🏢 (`automation.rule.manage`) | Правила: `{id, name, event, conditions, title, description, assignee, memberId, dueInHours, priority, isActive, runs, lastRunAt, lastError, lastErrorAt}`. |
+| POST | `/automation-rules` | 🏢 (`automation.rule.manage`) | `{name, event, conditions?: {pipelineId?, stageId?, minAmount?, shipmentStatus?}, title, description?, assignee: owner\|actor\|member, memberId?, dueInHours?, priority, isActive}`. `event` — одно из `AUTOMATION_EVENTS` (`packages/shared/src/automation.ts`); условия, не подходящие к событию, отбрасываются. |
+| GET | `/automation-rules/:id` | 🏢 (`automation.rule.manage`) | |
+| PATCH | `/automation-rules/:id` | 🏢 (`automation.rule.manage`) | Любые поля; включение сбрасывает `lastError`. |
+| DELETE | `/automation-rules/:id` | 🏢 (`automation.rule.manage`) | Созданные задачи остаются. |
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

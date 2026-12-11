@@ -533,7 +533,31 @@ await e.waitForSelector('text=Вітаємо, Марія');
     await p.waitForSelector('text=Зʼєднуємо');
   }
 
-  // 7. settings, language, audit log
+  // 6p. automation rule: a new contact becomes a "greet" task for whoever added it
+  await p.goto(`${BASE}/tasks`);
+  await p.getByRole('button', { name: 'Автоматизація' }).click();
+  await p.waitForSelector('h1:has-text("Автоматизація")');
+  await p.getByRole('button', { name: 'Нове правило' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва правила').fill('Новий контакт');
+  await d.getByLabel('Подія').selectOption({ label: 'Додано контакт' });
+  await d.getByLabel('Назва задачі').fill('Привітати {{client}}');
+  await d.getByLabel('Виконавець').selectOption({ label: 'Хто зробив зміну' });
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.getByTestId('automation-rule').getByText('Ще не спрацьовувало').waitFor();
+  await p.goto(`${BASE}/clients?tab=contacts`);
+  await p.getByRole('button', { name: 'Новий контакт' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel(/Прізвище/).fill('Мельник');
+  await d.getByLabel(/Імʼя/).fill('Андрій');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("Мельник Андрій")');
+  await p.goto(`${BASE}/tasks`);
+  await p.waitForSelector('text=Привітати Мельник Андрій');
+  await p.goto(`${BASE}/tasks/automation`);
+  await p.getByTestId('automation-rule').getByText(/Спрацювань: 1/).waitFor();
+  await shot(p, '23-automation');
+
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
   await p.getByRole('button', { name: 'Зберегти' }).click();
