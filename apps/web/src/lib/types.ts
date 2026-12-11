@@ -399,4 +399,8 @@ export interface AccountCard {
   account: { id: string; code: string; name: string; kind: AccountKind }; from: string; to: string; opening: number; closing: number; turnover: DrCr;
   items: { entryId: string; number: number; date: string; description: string; account: string; contra: string[]; debit: number; credit: number; company: { id: string; name: string | null } | null; balance: number }[];
 }
+export type PostingAccountKey = 'receivable' | 'revenueGoods' | 'revenueServices' | 'vat' | 'cogs' | 'inventory' | 'bank' | 'cash';
+export interface PostingSettings {
+  isEnabled: boolean; startDate: string; accounts: Record<PostingAccountKey, string>; lastError: string | null; lastErrorAt: string | null; pending: number;
+}
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }

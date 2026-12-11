@@ -589,6 +589,17 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByText('Закритий', { exact: true }).first().waitFor();
   await p.getByRole('button', { name: 'Відкрити знову' }).first().click();
   await p.getByText('Відкритий', { exact: true }).first().waitFor();
+  // automatic postings: the orders shipped earlier this month become entries
+  await p.getByRole('tab', { name: 'Автопроводки' }).click();
+  await p.getByLabel('Проводити документи автоматично').check();
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Налаштування збережено');
+  await p.getByText(/Не проведено документів: \d+/).waitFor();
+  await p.getByRole('button', { name: 'Провести зараз' }).click();
+  await p.waitForSelector('text=/Проведено документів: [1-9]/');
+  await shot(p, '26-auto-postings');
+  await p.getByRole('tab', { name: 'Журнал проводок' }).click();
+  await p.getByText(/Реалізація за замовленням/).first().waitFor();
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

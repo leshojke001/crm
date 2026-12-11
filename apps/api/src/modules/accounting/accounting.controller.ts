@@ -2,11 +2,12 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/c
 import type { z } from 'zod';
 import { z as zod } from 'zod';
 import {
-  accountCardQuerySchema, createAccountSchema, createJournalEntrySchema, journalQuerySchema, periodSchema, trialBalanceQuerySchema, updateAccountSchema, uuidSchema,
+  accountCardQuerySchema, createAccountSchema, createJournalEntrySchema, journalQuerySchema, periodSchema, postingSettingsSchema, trialBalanceQuerySchema, updateAccountSchema, uuidSchema,
 } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AccountingService } from './accounting.service';
+import { PostingService } from './posting.service';
 
 const Id = new ZodPipe(uuidSchema);
 const reverseSchema = zod.object({ date: zod.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid').optional() });
@@ -15,7 +16,7 @@ type O<T extends z.ZodType> = z.output<T>;
 /** Chart of accounts, journal, periods and reports of a legal entity. */
 @Controller('accounting')
 export class AccountingController {
-  constructor(private readonly accounting: AccountingService) {}
+  constructor(private readonly accounting: AccountingService, private readonly postings: PostingService) {}
 
   @Get('entities') @RequirePermissions('accounting.journal.read')
   entities() { return this.accounting.entities(); }
@@ -55,4 +56,13 @@ export class AccountingController {
 
   @Put('periods') @RequirePermissions('accounting.period.manage')
   setPeriod(@Body(new ZodPipe(periodSchema)) body: O<typeof periodSchema>) { return this.accounting.setPeriod(body); }
+
+  @Get('entities/:id/postings') @RequirePermissions('accounting.journal.read')
+  postingSettings(@Param('id', Id) id: string) { return this.postings.settings(id); }
+
+  @Put('entities/:id/postings') @RequirePermissions('accounting.journal.manage')
+  savePostings(@Param('id', Id) id: string, @Body(new ZodPipe(postingSettingsSchema)) body: O<typeof postingSettingsSchema>) { return this.postings.saveSettings(id, body); }
+
+  @Post('entities/:id/postings/sync') @RequirePermissions('accounting.journal.manage')
+  syncPostings(@Param('id', Id) id: string) { return this.postings.sync(id); }
 }
