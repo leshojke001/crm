@@ -167,6 +167,22 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/stock-documents/:id` | Документ со строками, партиями, серийными номерами и изменением при инвентаризации. |
 | POST | `/stock-documents/:id/cancel` | Отмена обратными движениями; не выполняется, если товар уже ушёл (`insufficient_stock`). |
 
+## Прайс-листы и цены клиентов
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/price-lists` | 🏢 (`catalog.product.read`) | Список с `itemCount`, `companyCount`. |
+| GET | `/price-lists/:id` | 🏢 (`catalog.product.read`) | Прайс-лист и `items[{variantId, productName, variantName, sku, basePrice, minQty, price}]`. |
+| POST | `/price-lists` | 🏢 (`catalog.pricelist.manage`) | `{name, currency?, baseDiscountPct (−100…100; для товаров не из списка, минус — наценка), validFrom?, validTo?, isActive, comment?}`. |
+| PATCH | `/price-lists/:id` | 🏢 (`catalog.pricelist.manage`) | Валюту изменить нельзя. |
+| DELETE | `/price-lists/:id` | 🏢 (`catalog.pricelist.manage`) | Компании переходят на базовые цены. |
+| PUT | `/price-lists/:id/items` | 🏢 (`catalog.pricelist.manage`) | `{items[{variantId, minQty=1, price}]}` — заменяет все цены; несколько строк одного товара = ступени по количеству. |
+| POST | `/prices/quote` | 🏢 (`catalog.product.read`) | `{companyId?, currency?, items[{variantId, qty}]}` → `[{unitPrice, basePrice, discountPct, source: base\|list\|adjusted, minQty, priceList}]`. |
+
+Компания: `priceListId`, `defaultDiscountPct`. В заказе строка без `unitPrice` / `discountPct` получает цену клиента
+(действующий прайс-лист в валюте заказа: самая большая ступень с `minQty ≤ qty`, иначе базовая цена ± процент
+прайс-листа) и персональную скидку компании.
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

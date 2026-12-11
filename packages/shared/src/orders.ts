@@ -18,8 +18,8 @@ const pctSchema = z
 export const orderItemInputSchema = z.object({
   variantId: uuidSchema,
   qty: qtySchema.refine((v) => v > 0, 'qty_invalid'),
-  unitPrice: moneySchema.optional(),          // default: the variant's price
-  discountPct: pctSchema.default(0),
+  unitPrice: moneySchema.optional(),          // default: the customer's price (price list or base price)
+  discountPct: pctSchema.optional(),          // default: the company's personal discount
 });
 
 export const createOrderSchema = z.object({

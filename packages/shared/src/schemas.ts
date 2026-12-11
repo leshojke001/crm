@@ -231,6 +231,12 @@ const counterpartyTaxId = z
   .nullable()
   .optional();
 
+/** Percent 0–100 with up to 2 decimals; "12,5" is accepted. */
+export const percentSchema = z
+  .union([z.number(), z.string()])
+  .transform((v) => (typeof v === 'number' ? v : v.trim() === '' ? 0 : /^\d+([.,]\d{1,2})?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN))
+  .refine((v) => Number.isFinite(v) && v >= 0 && v <= 100, 'discount_invalid');
+
 export const createCompanySchema = z.object({
   name: z.string().trim().min(2).max(200),
   legalName: optText(300),
@@ -245,6 +251,8 @@ export const createCompanySchema = z.object({
   description: optText(5000),
   currency: currencySchema.nullable().optional(),
   paymentTermsDays: z.number().int().min(0).max(365).default(0),
+  priceListId: uuidSchema.nullable().optional(),
+  defaultDiscountPct: percentSchema.default(0),
   ownerId: uuidSchema.nullable().optional(),
   branchId: uuidSchema.nullable().optional(),
   tagIds: z.array(uuidSchema).max(30).optional(),
