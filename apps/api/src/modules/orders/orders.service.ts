@@ -77,6 +77,7 @@ export class OrdersService {
       return {
         id: r.id, number: r.number, status: r.status, currency: r.currency, subtotal: r.subtotal, discountTotal: r.discountTotal, taxTotal: r.taxTotal,
         total: r.total, returnedTotal: r.returnedTotal, orderedAt: r.orderedAt, deliveryAddress: r.deliveryAddress, comment: r.comment,
+        source: r.source, externalNumber: r.externalNumber,
         company: r.companyId ? { id: r.companyId, name: cs.find((x) => x.id === r.companyId)?.name ?? null } : null,
         contact: r.contactId ? { id: r.contactId, name: c ? [c.last, c.first].filter(Boolean).join(' ') || null : null } : null,
         deal: r.dealId ? { id: r.dealId, title: ds.find((x) => x.id === r.dealId)?.title ?? null } : null,

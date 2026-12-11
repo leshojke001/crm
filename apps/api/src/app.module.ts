@@ -22,6 +22,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { FinanceModule } from './modules/finance/finance.module';
 import { ContractsModule } from './modules/contracts/contracts.module';
 import { PricingModule } from './modules/pricing/pricing.module';
+import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { OpenApiModule } from './modules/openapi/openapi.module';
 import { UsersModule } from './modules/users/users.module';
@@ -44,6 +45,7 @@ import { UsersModule } from './modules/users/users.module';
     FinanceModule,
     PricingModule,
     ContractsModule,
+    IntegrationsModule,
     DashboardModule,
     OpenApiModule,
     MembersModule,

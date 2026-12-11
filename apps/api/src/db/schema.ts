@@ -654,6 +654,10 @@ export const orders = app.table('orders', {
   completedAt: ts('completed_at'),
   canceledAt: ts('canceled_at'),
   cancelReason: text('cancel_reason'),
+  source: text('source').$type<'manual' | 'opencart'>().notNull().default('manual'),
+  integrationId: uuid('integration_id'),
+  externalId: text('external_id'),
+  externalNumber: text('external_number'),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -821,3 +825,31 @@ export const contracts = app.table('contracts', {
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
+
+// ---------------------------------------------------------------- shop integrations (0011)
+export const integrations = app.table('integrations', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'opencart'>().notNull().default('opencart'),
+  name: text('name').notNull(),
+  shopUrl: text('shop_url'),
+  warehouseId: uuid('warehouse_id').notNull(),
+  priceListId: uuid('price_list_id'),
+  memberId: uuid('member_id').notNull(),
+  keyPrefix: text('key_prefix').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  lastFeedAt: ts('last_feed_at'),
+  lastOrderAt: ts('last_order_at'),
+  lastError: text('last_error'),
+  lastErrorAt: ts('last_error_at'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const integrationKeys = platform.table('integration_keys', {
+  keyHash: bytea('key_hash').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  integrationId: uuid('integration_id').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});

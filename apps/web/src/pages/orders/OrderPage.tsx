@@ -118,6 +118,7 @@ export function OrderPage() {
                 {o.contact && <Link to="/clients/contacts/$id" params={{ id: o.contact.id }} className="block text-brand-600 hover:underline">{o.contact.name}</Link>}
                 {!o.company && !o.contact && t('orders.noCustomer')}
               </InfoRow>
+              {o.source !== 'manual' && <InfoRow label={t('integrations.source')}>{t(`integrations.kind_${o.source}`)}{o.externalNumber && ` · #${o.externalNumber}`}</InfoRow>}
               {o.contract && <InfoRow label={t('contracts.contract')}>{contractTitle(o.contract)}</InfoRow>}
               {o.deal && <InfoRow label={t('orders.deal')}><Link to="/deals/$id" params={{ id: o.deal.id }} className="text-brand-600 hover:underline">{o.deal.title}</Link></InfoRow>}
               <InfoRow label={t('orders.warehouse')}>{o.warehouse.name}</InfoRow>

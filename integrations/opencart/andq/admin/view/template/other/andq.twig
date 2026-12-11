@@ -1,0 +1,147 @@
+{{ header }}{{ column_left }}
+<div id="content">
+  <div class="page-header">
+    <div class="container-fluid">
+      <div class="float-end">
+        <button type="submit" form="form-andq" data-bs-toggle="tooltip" title="{{ button_save }}" class="btn btn-primary"><i class="fa-solid fa-save"></i></button>
+        <a href="{{ back }}" data-bs-toggle="tooltip" title="{{ button_back }}" class="btn btn-light"><i class="fa-solid fa-reply"></i></a>
+      </div>
+      <h1>{{ heading_title }}</h1>
+      <ol class="breadcrumb">
+        {% for breadcrumb in breadcrumbs %}
+          <li class="breadcrumb-item"><a href="{{ breadcrumb.href }}">{{ breadcrumb.text }}</a></li>
+        {% endfor %}
+      </ol>
+    </div>
+  </div>
+  <div class="container-fluid">
+    <div class="alert alert-info"><i class="fa-solid fa-circle-info"></i> {{ text_help }}</div>
+    <div class="card">
+      <div class="card-header"><i class="fa-solid fa-pencil"></i> {{ text_edit }}</div>
+      <div class="card-body">
+        <form id="form-andq" action="{{ save }}" method="post" data-oc-toggle="ajax">
+          <div class="row mb-3 required">
+            <label for="input-url" class="col-sm-2 col-form-label">{{ entry_url }}</label>
+            <div class="col-sm-10">
+              <input type="text" name="other_andq_url" value="{{ other_andq_url|e }}" placeholder="https://" id="input-url" class="form-control"/>
+              <div id="error-url" class="invalid-feedback"></div>
+            </div>
+          </div>
+          <div class="row mb-3 required">
+            <label for="input-key" class="col-sm-2 col-form-label">{{ entry_key }}</label>
+            <div class="col-sm-10">
+              <input type="password" name="other_andq_key" value="{{ other_andq_key|e }}" placeholder="andq_…" id="input-key" class="form-control" autocomplete="off"/>
+              <div id="error-key" class="invalid-feedback"></div>
+            </div>
+          </div>
+          <div class="row mb-3">
+            <label class="col-sm-2 col-form-label">{{ entry_status }}</label>
+            <div class="col-sm-10">
+              <div class="form-check form-switch form-switch-lg">
+                <input type="hidden" name="other_andq_status" value="0"/>
+                <input type="checkbox" name="other_andq_status" value="1" id="input-status" class="form-check-input"{% if other_andq_status %} checked{% endif %}/>
+              </div>
+            </div>
+          </div>
+          <fieldset>
+            <legend>{{ text_sync }}</legend>
+            <div class="row mb-3">
+              <label class="col-sm-2 col-form-label">{{ entry_price }}</label>
+              <div class="col-sm-10">
+                <div class="form-check form-switch form-switch-lg">
+                  <input type="hidden" name="other_andq_sync_price" value="0"/>
+                  <input type="checkbox" name="other_andq_sync_price" value="1" id="input-price" class="form-check-input"{% if other_andq_sync_price %} checked{% endif %}/>
+                </div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label class="col-sm-2 col-form-label">{{ entry_stock }}</label>
+              <div class="col-sm-10">
+                <div class="form-check form-switch form-switch-lg">
+                  <input type="hidden" name="other_andq_sync_stock" value="0"/>
+                  <input type="checkbox" name="other_andq_sync_stock" value="1" id="input-stock" class="form-check-input"{% if other_andq_sync_stock %} checked{% endif %}/>
+                </div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label class="col-sm-2 col-form-label">{{ entry_order_status }}</label>
+              <div class="col-sm-10">
+                <div class="form-control p-0" style="height: 150px; overflow: auto;">
+                  {% for order_status in order_statuses %}
+                    <div class="form-check ms-2">
+                      <input type="checkbox" name="other_andq_order_status[]" value="{{ order_status.order_status_id }}" id="input-order-status-{{ order_status.order_status_id }}" class="form-check-input"{% if order_status.order_status_id in other_andq_order_status %} checked{% endif %}/>
+                      <label for="input-order-status-{{ order_status.order_status_id }}" class="form-check-label">{{ order_status.name }}</label>
+                    </div>
+                  {% endfor %}
+                </div>
+                <div class="form-text">{{ help_order_status }}</div>
+              </div>
+            </div>
+            <div class="row mb-3">
+              <label class="col-sm-2 col-form-label">{{ entry_synced_at }}</label>
+              <div class="col-sm-10">
+                <div class="form-control-plaintext">{{ other_andq_synced_at ?: text_never }}</div>
+                <div class="form-text">{{ text_cron|format(cron) }}</div>
+              </div>
+            </div>
+          </fieldset>
+          <div class="text-end">
+            <button type="button" id="button-test" data-action="{{ test }}" class="btn btn-outline-primary"><i class="fa-solid fa-plug"></i> {{ button_test }}</button>
+            <button type="button" id="button-sync" data-action="{{ sync }}" class="btn btn-outline-primary"><i class="fa-solid fa-rotate"></i> {{ button_sync }}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    {% if orders %}
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-list"></i> {{ text_orders }}</div>
+        <div class="card-body">
+          <table class="table table-sm">
+            <thead><tr><th>{{ column_order }}</th><th>{{ column_status }}</th><th>{{ column_andq }}</th><th>{{ column_date }}</th></tr></thead>
+            <tbody>
+              {% for order in orders %}
+                <tr>
+                  <td><a href="{{ order.href }}">#{{ order.order_id }}</a></td>
+                  <td>{% if order.status == 'sent' %}<span class="badge bg-success">{{ text_sent }}</span>{% else %}<span class="badge bg-danger">{{ text_error }}</span> {{ order.error|e }}{% endif %}</td>
+                  <td>{% if order.andq_number %}№ {{ order.andq_number }}{% endif %}</td>
+                  <td>{{ order.date_modified }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+<script type="text/javascript"><!--
+$('#button-test, #button-sync').on('click', function() {
+    var element = this;
+
+    $.ajax({
+        url: $(element).attr('data-action'),
+        dataType: 'json',
+        beforeSend: function() {
+            $(element).button('loading');
+        },
+        complete: function() {
+            $(element).button('reset');
+        },
+        success: function(json) {
+            $('.alert-dismissible').remove();
+
+            if (json['error']) {
+                $('#alert').prepend('<div class="alert alert-danger alert-dismissible"><i class="fa-solid fa-circle-exclamation"></i> ' + json['error'] + ' <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>');
+            }
+
+            if (json['success']) {
+                $('#alert').prepend('<div class="alert alert-success alert-dismissible"><i class="fa-solid fa-check-circle"></i> ' + json['success'] + ' <button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>');
+            }
+        },
+        error: function(xhr, ajaxOptions, thrownError) {
+            console.log(thrownError + "\r\n" + xhr.statusText + "\r\n" + xhr.responseText);
+        }
+    });
+});
+//--></script>
+{{ footer }}

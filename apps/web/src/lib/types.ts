@@ -225,7 +225,7 @@ export interface Movement {
 export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'completed' | 'canceled';
 export interface OrderRow {
   id: string; number: number; status: OrderStatus; currency: string; subtotal: number; discountTotal: number; taxTotal: number; total: number; returnedTotal: number;
-  orderedAt: string; deliveryAddress: string | null; comment: string | null;
+  orderedAt: string; deliveryAddress: string | null; comment: string | null; source: 'manual' | 'opencart'; externalNumber: string | null;
   company: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; deal: { id: string; title: string | null } | null;
   warehouse: { id: string; name: string | null }; ownerId: string | null; ownerName: string | null; createdByName: string | null; itemCount: number;
   confirmedAt: string | null; shippedAt: string | null; completedAt: string | null; canceledAt: string | null; cancelReason: string | null;
@@ -314,4 +314,12 @@ export interface Statement {
   lines: { date: string; kind: 'invoice' | 'payment' | 'refund' | 'return'; id: string; number: number | null; ref: string | null; debit: number; credit: number }[];
   company: { id: string; name: string; taxId: string | null; address: string | null };
   seller: { name: string; taxId: string | null; address: string | null; directorName: string | null } | null;
+}
+
+export interface Integration {
+  id: string; kind: 'opencart'; name: string; shopUrl: string | null; isActive: boolean; keyPrefix: string;
+  warehouse: { id: string; name: string }; priceList: { id: string; name: string | null } | null; member: { id: string; name: string | null };
+  lastFeedAt: string | null; lastOrderAt: string | null; lastError: string | null; lastErrorAt: string | null; ordersCount: number; createdAt: string;
+  /** only right after creation or key rotation */
+  apiKey?: string;
 }

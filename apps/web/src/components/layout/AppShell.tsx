@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Building2, Check, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
+import { Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -45,6 +45,7 @@ export function AppShell() {
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },
     { to: '/audit', label: t('nav.audit'), icon: History, permission: 'audit.log.read' },
+    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: 'integration.shop.manage' },
     { to: '/settings', label: t('nav.settings'), icon: Building2, permission: 'org.settings.read' },
   ].filter((i) => !i.permission || can(i.permission as PermissionCode)) as NavItem[];
 
