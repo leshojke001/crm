@@ -30,6 +30,7 @@ import { AccountingModule } from './modules/accounting/accounting.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { OpenApiModule } from './modules/openapi/openapi.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -58,6 +59,7 @@ import { UsersModule } from './modules/users/users.module';
     TelephonyModule,
     AutomationModule,
     AccountingModule,
+    AnalyticsModule,
     DashboardModule,
     OpenApiModule,
     MembersModule,

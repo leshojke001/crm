@@ -393,3 +393,9 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 
 | GET | `/openapi.json` | 🌐 | Спецификация OpenAPI 3.1, генерируется из маршрутов и схем валидации. |
 | GET | `/api/docs/` (без `/api/v1`) | 🌐 | Интерактивная документация Swagger UI. |
+
+## Аналитика
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/analytics/sales?from=&to=&groupBy=period\|manager\|company\|product\|category&bucket=day\|week\|month` | 🏢 (`sales.order.read`) | Отгруженные заказы за вычетом возвратов, в базовой валюте: `totals{orders, qty, revenue, net, cost?, margin?, marginPct?}`, `previous` (тот же интервал раньше), `rows[{key, label, …totals, share}]`. `cost`/`margin` — только с `catalog.cost.read` (`withCost`). Период ≤ 3 лет (`period_invalid`, `period_too_long`). |

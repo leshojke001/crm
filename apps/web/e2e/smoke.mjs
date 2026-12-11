@@ -624,6 +624,14 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await d.getByText('№ 9123456789', { exact: false }).waitFor();
   await d.getByRole('button', { name: 'Закрити' }).last().click();
 
+  // 6r. analytics: sales of this month by period and by product
+  await p.getByRole('link', { name: 'Аналітика' }).first().click();
+  await p.getByText('Валовий прибуток').first().waitFor();
+  await p.getByRole('img', { name: 'Виручка за період' }).waitFor();
+  await p.getByLabel('Групувати').selectOption({ label: 'За товарами' });
+  await p.locator('th', { hasText: 'За товарами' }).waitFor();
+  await shot(p, '28-analytics-sales');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
