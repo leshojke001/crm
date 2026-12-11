@@ -639,6 +639,10 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByText('Купували за період').waitFor();
   await p.getByText('Клієнти за виручкою').waitFor();
   await shot(p, '30-analytics-clients');
+  await p.getByRole('tab', { name: 'Склад' }).click();
+  await p.getByText('Товарів у наявності').waitFor();
+  await p.locator('th', { hasText: 'Днів запасу' }).waitFor();
+  await shot(p, '31-analytics-stock');
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

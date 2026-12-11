@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Download } from 'lucide-react';
-import { CLIENT_SEGMENTS, SALES_GROUPS, type SalesGroup } from '@crm/shared';
+import { CLIENT_SEGMENTS, SALES_GROUPS, STOCK_STATUSES, type SalesGroup } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/form';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -11,18 +11,19 @@ import { Tabs } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { ClientRef, ClientsReport, SalesReport, TeamReport } from '@/lib/types';
+import type { ClientRef, ClientsReport, SalesReport, StockReport, TeamReport } from '@/lib/types';
+import { useWarehouses } from '../catalog/common';
 import { Delta, useFormat } from '../dashboard/Kpi';
 import { RevenueChart, useBucketLabel } from '../dashboard/RevenueChart';
 import { RangePicker, downloadCsv, useRange } from './common';
 
-type Tab = 'sales' | 'team' | 'clients';
+type Tab = 'sales' | 'team' | 'clients' | 'stock';
 
 /** Reports: sales (more tabs follow: team, clients, stock). */
 export function AnalyticsPage() {
   const { t } = useTranslation();
   const { can } = useSession();
-  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }, { id: 'team', label: t('analytics.team'), perm: null }, { id: 'clients', label: t('analytics.clients'), perm: 'crm.client.read' }] as const)
+  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }, { id: 'team', label: t('analytics.team'), perm: null }, { id: 'clients', label: t('analytics.clients'), perm: 'crm.client.read' }, { id: 'stock', label: t('analytics.stock'), perm: 'inventory.stock.read' }] as const)
     .filter((x) => !x.perm || can(x.perm));
   const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'sales');
   return (
@@ -32,6 +33,7 @@ export function AnalyticsPage() {
       {tab === 'sales' && <SalesTab />}
       {tab === 'team' && <TeamTab />}
       {tab === 'clients' && <ClientsTab />}
+      {tab === 'stock' && <StockTab />}
     </>
   );
 }
@@ -277,6 +279,90 @@ function ClientsTab() {
           </Card>
         )}
         <p className="text-xs text-slate-500">{t('analytics.clientsNote')}</p>
+      </>}
+    </div>
+  );
+}
+
+const STOCK_TONE = { out: 'red', low: 'amber', dead: 'gray', ok: 'green' } as const;
+
+function StockTab() {
+  const { t, i18n } = useTranslation();
+  const r = useRange('30d');
+  const warehouses = useWarehouses();
+  const [wh, setWh] = useState('');
+  const [status, setStatus] = useState<string>('');
+  const q = useQuery({
+    queryKey: ['analytics-stock', r.range, wh], placeholderData: keepPreviousData,
+    queryFn: () => api.get<StockReport>(`/analytics/stock?from=${r.range.from}&to=${r.range.to}${wh ? `&warehouseId=${wh}` : ''}`),
+  });
+  const d = q.data;
+  const num = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  const { me } = useSession();
+  const base = me?.current?.organization.baseCurrency ?? 'UAH';
+  const money = useFormat(base).money;
+  const rows = d?.rows.filter((x) => !status || x.status === status) ?? [];
+  const exportCsv = () => d && downloadCsv(`stock-${d.from}-${d.to}.csv`,
+    [t('analytics.product'), 'SKU', t('analytics.category'), t('analytics.onHand'), t('analytics.reserved'), t('analytics.soldQty'), t('analytics.perDay'), t('analytics.coverDays'), t('analytics.turnover'), t('analytics.lastSale'), ...(d.withCost ? [t('analytics.stockValue')] : []), t('analytics.status')],
+    rows.map((x) => [x.name, x.sku, x.category, x.onHand, x.reserved, x.sold, x.perDay, x.coverDays, x.turnover, x.lastSale, ...(d.withCost ? [x.value ?? 0] : []), t(`analytics.st_${x.status}`)]));
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end gap-3">
+        <RangePicker r={r} />
+        {(warehouses.data?.length ?? 0) > 1 && (
+          <Select className="w-auto" aria-label={t('analytics.warehouse')} value={wh} onChange={(e) => setWh(e.target.value)}>
+            <option value="">{t('analytics.allWarehouses')}</option>
+            {warehouses.data!.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+          </Select>
+        )}
+      </div>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.inStock')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{num.format(d!.summary.inStock)}</div>
+            <div className="mt-1 text-xs text-slate-500">{t('analytics.unitsTotal', { n: num.format(d!.summary.units) })}</div></Card>
+          {d!.withCost && <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.stockValue')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{money(d!.summary.value ?? 0)}</div>
+            <div className="mt-1 text-xs text-slate-500">{t('analytics.atCost')}</div></Card>}
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.runningOut')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{d!.summary.low + d!.summary.out}</div>
+            <div className="mt-1 text-xs text-slate-500">{t('analytics.runningOutHint', { out: d!.summary.out, days: d!.lowCoverDays })}</div></Card>
+          <Card className="p-4"><div className="text-sm text-slate-500">{t('analytics.deadStock')}</div><div className="mt-1 text-2xl font-semibold text-slate-900">{d!.summary.dead}</div>
+            <div className="mt-1 text-xs text-slate-500">{d!.withCost ? money(d!.summary.deadValue ?? 0) : t('analytics.deadHint')}</div></Card>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant={status ? 'ghost' : 'secondary'} onClick={() => setStatus('')}>{t('analytics.allSegments')} · {d!.rows.length}</Button>
+          {STOCK_STATUSES.map((s) => { const c = d!.rows.filter((x) => x.status === s).length; return c ? (
+            <Button key={s} size="sm" variant={status === s ? 'secondary' : 'ghost'} onClick={() => setStatus(s)}>{t(`analytics.st_${s}`)} · {c}</Button>) : null; })}
+        </div>
+        <Card className="overflow-x-auto">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+            <span className="text-sm font-medium text-slate-700">{t('analytics.stock')}</span>
+            <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!rows.length}><Download className="h-4 w-4" />{t('analytics.exportCsv')}</Button>
+          </div>
+          {!rows.length ? <EmptyState>{t('analytics.noStock')}</EmptyState> : (
+            <table className="w-full text-left text-sm tabular-nums">
+              <thead className="text-xs uppercase text-slate-500"><tr>
+                <th className="px-4 py-2">{t('analytics.product')}</th><th className="px-3 py-2 text-right">{t('analytics.onHand')}</th><th className="px-3 py-2 text-right">{t('analytics.soldQty')}</th>
+                <th className="px-3 py-2 text-right">{t('analytics.perDay')}</th><th className="px-3 py-2 text-right">{t('analytics.coverDays')}</th><th className="px-3 py-2 text-right">{t('analytics.turnover')}</th>
+                <th className="px-3 py-2">{t('analytics.lastSale')}</th>{d!.withCost && <th className="px-3 py-2 text-right">{t('analytics.stockValue')}</th>}<th className="px-3 py-2">{t('analytics.status')}</th>
+              </tr></thead>
+              <tbody className="divide-y divide-slate-50">
+                {rows.map((x) => (
+                  <tr key={x.variantId}>
+                    <td className="px-4 py-2"><Link to="/products/$id" params={{ id: x.productId }} className="text-brand-700 hover:underline">{x.name}</Link>
+                      <div className="text-xs text-slate-500">{x.sku}{x.category && ` · ${x.category}`}</div></td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">{num.format(x.onHand)} {x.unit}{x.reserved > 0 && <div className="text-xs text-slate-500">{t('analytics.reservedN', { n: num.format(x.reserved) })}</div>}</td>
+                    <td className="px-3 py-2 text-right">{num.format(x.sold)}</td><td className="px-3 py-2 text-right">{num.format(x.perDay)}</td>
+                    <td className="px-3 py-2 text-right">{x.coverDays ?? '—'}</td><td className="px-3 py-2 text-right">{x.turnover === null ? '—' : num.format(x.turnover)}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{x.lastSale ? date.format(new Date(`${x.lastSale}T12:00:00`)) : '—'}</td>
+                    {d!.withCost && <td className="whitespace-nowrap px-3 py-2 text-right">{money(x.value ?? 0)}</td>}
+                    <td className="px-3 py-2"><Badge tone={STOCK_TONE[x.status]}>{t(`analytics.st_${x.status}`)}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <p className="text-xs text-slate-500">{t('analytics.stockNote', { days: d!.lowCoverDays })}</p>
       </>}
     </div>
   );

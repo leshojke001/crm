@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { inArray, sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { abcClasses, autoBucket, quintile, rfmSegment, type clientsReportQuerySchema, type salesReportQuerySchema, type teamReportQuerySchema } from '@crm/shared';
+import { LOW_COVER_DAYS, abcClasses, autoBucket, quintile, rfmSegment, type clientsReportQuerySchema, type stockReportQuerySchema, type salesReportQuerySchema, type teamReportQuerySchema } from '@crm/shared';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import { companies, contacts } from '../../db/schema';
@@ -240,5 +240,74 @@ export class AnalyticsService {
     if (ct.length) for (const r of await this.db.tx.select({ id: contacts.id, name: sql<string>`coalesce(nullif(trim(coalesce(${contacts.lastName}, '') || ' ' || coalesce(${contacts.firstName}, '')), ''), ${contacts.email}::text, ${contacts.phone})` }).from(contacts).where(inArray(contacts.id, ct))) out.set(`p:${r.id}`, { type: 'contact', id: r.id, name: r.name });
     for (const k of keys) if (!out.has(k)) out.set(k, { type: k.startsWith('c:') ? 'company' : 'contact', id: k.slice(2), name: '—' });
     return out;
+  }
+
+  /**
+   * Goods in stock now and how fast they sell: units sold in the period (sales less returns), average per day, days of cover,
+   * turnover, last sale. Status: out — sold in the period but none left; low — below the minimum or under LOW_COVER_DAYS of
+   * cover; dead — in stock but not sold in the period. Value (lot / serial cost, else the last purchase price) only with catalog.cost.read.
+   */
+  async stock(q: z.output<typeof stockReportQuerySchema>) {
+    const withCost = currentMember().permissions.has('catalog.cost.read');
+    const wh = (col: SQL) => (q.warehouseId ? sql`${col} = ${q.warehouseId}` : sql`true`);
+    const from = at(q.from), to = at(addDays(q.to, 1));
+    const days = Math.round((Date.parse(q.to) - Date.parse(q.from)) / 864e5) + 1;
+    const rows = (await this.db.tx.execute<Record<string, unknown>>(sql`
+      WITH levels AS (
+        SELECT variant_id, sum(on_hand) AS on_hand, sum(reserved) AS reserved, sum(min_qty) AS min_qty
+        FROM app.stock_levels WHERE ${wh(sql`warehouse_id`)} GROUP BY variant_id
+      ), lotval AS (
+        SELECT l.variant_id, sum(l.on_hand * lot.unit_cost) AS v, sum(l.on_hand) AS q
+        FROM app.stock_lot_levels l JOIN app.inventory_lots lot ON lot.id = l.lot_id
+        WHERE lot.unit_cost IS NOT NULL AND ${wh(sql`l.warehouse_id`)} GROUP BY l.variant_id
+      ), serval AS (
+        SELECT variant_id, sum(unit_cost) AS v, count(*) AS q FROM app.serial_numbers
+        WHERE status = 'in_stock' AND unit_cost IS NOT NULL AND ${wh(sql`warehouse_id`)} GROUP BY variant_id
+      ), sold AS (
+        SELECT variant_id,
+               coalesce(sum(-qty) FILTER (WHERE reason IN ('sale', 'return') AND created_at >= ${from} AND created_at < ${to}), 0) AS sold,
+               max(created_at) FILTER (WHERE reason = 'sale') AS last_sale
+        FROM app.stock_movements WHERE ${wh(sql`warehouse_id`)} GROUP BY variant_id
+      )
+      SELECT pv.id, p.id AS product_id, p.name, pv.name AS variant_name, pv.sku, u.code AS unit, pc.name AS category,
+             coalesce(lv.on_hand, 0) AS on_hand, coalesce(lv.reserved, 0) AS reserved, lv.min_qty,
+             coalesce(lotval.v, 0) + coalesce(serval.v, 0)
+               + greatest(coalesce(lv.on_hand, 0) - coalesce(lotval.q, 0) - coalesce(serval.q, 0), 0) * coalesce(pv.cost_price, 0) AS value,
+             coalesce(sold.sold, 0) AS sold, (sold.last_sale AT TIME ZONE ${TZ})::date AS last_sale
+      FROM app.product_variants pv
+      JOIN app.products p ON p.id = pv.product_id AND p.kind = 'goods'
+      LEFT JOIN app.units u ON u.id = p.unit_id
+      LEFT JOIN app.product_categories pc ON pc.id = p.category_id
+      LEFT JOIN levels lv ON lv.variant_id = pv.id
+      LEFT JOIN lotval ON lotval.variant_id = pv.id
+      LEFT JOIN serval ON serval.variant_id = pv.id
+      LEFT JOIN sold ON sold.variant_id = pv.id
+      WHERE coalesce(lv.on_hand, 0) <> 0 OR coalesce(sold.sold, 0) <> 0
+      ORDER BY value DESC, p.name LIMIT 2000`)).rows;
+    const out = rows.map((r) => {
+      const onHand = n(r.on_hand), sold = n(r.sold), perDay = sold > 0 ? sold / days : 0;
+      const cover = perDay > 0 ? Math.round(Math.max(onHand, 0) / perDay) : null;
+      const min = r.min_qty === null ? null : n(r.min_qty);
+      const status = onHand <= 0 ? (sold > 0 ? 'out' : 'ok')
+        : sold <= 0 ? 'dead'
+        : (min !== null && onHand <= min) || (cover !== null && cover < LOW_COVER_DAYS) ? 'low' : 'ok';
+      return {
+        variantId: r.id as string, productId: r.product_id as string, name: r.variant_name ? `${r.name as string} · ${r.variant_name as string}` : (r.name as string),
+        sku: r.sku as string, unit: (r.unit as string | null) ?? '', category: (r.category as string | null) ?? null,
+        onHand, reserved: n(r.reserved), minQty: min, sold, perDay: Math.round(perDay * 100) / 100, coverDays: cover,
+        turnover: onHand > 0 ? Math.round((sold / onHand) * 100) / 100 : null, lastSale: (r.last_sale as string | null) ?? null, status,
+        ...(withCost && { value: r2(n(r.value)) }),
+      };
+    });
+    const by = (st: string) => out.filter((x) => x.status === st);
+    const value = (xs: typeof out) => (withCost ? r2(xs.reduce((a, x) => a + (x.value ?? 0), 0)) : undefined);
+    return {
+      from: q.from, to: q.to, days, warehouseId: q.warehouseId ?? null, withCost, lowCoverDays: LOW_COVER_DAYS,
+      summary: {
+        inStock: out.filter((x) => x.onHand > 0).length, units: out.reduce((a, x) => a + Math.max(x.onHand, 0), 0), value: value(out),
+        out: by('out').length, low: by('low').length, dead: by('dead').length, deadValue: value(by('dead')),
+      },
+      rows: withCost ? out.sort((a, b) => (b.value ?? 0) - (a.value ?? 0)) : out,
+    };
   }
 }
