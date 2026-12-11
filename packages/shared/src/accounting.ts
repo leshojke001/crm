@@ -1,0 +1,59 @@
+import { z } from 'zod';
+
+// ---------------------------------------------------------------------------
+// Accounting: chart of accounts per legal entity, double-entry journal, periods.
+// ---------------------------------------------------------------------------
+export const ACCOUNT_KINDS = ['active', 'passive', 'active_passive', 'off_balance'] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid');
+const amount = z.coerce.number().min(0).max(1e13).transform((v) => Math.round(v * 100) / 100);
+
+/** A sub-account under an existing account, e.g. 311.1 "ПриватБанк". */
+export const createAccountSchema = z.object({
+  parentId: z.string().uuid(),
+  code: z.string().trim().regex(/^[0-9]{2,3}\.[0-9]{1,4}$/, 'account_code_invalid'),
+  name: z.string().trim().min(1).max(200),
+});
+export const updateAccountSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  isActive: z.boolean().optional(),
+}).refine((v) => Object.keys(v).length > 0, 'empty_update');
+
+export const journalLineSchema = z.object({
+  accountId: z.string().uuid(),
+  debit: amount.default(0),
+  credit: amount.default(0),
+  companyId: z.string().uuid().nullish(),
+  memo: z.string().trim().max(300).nullish(),
+}).refine((l) => (l.debit > 0) !== (l.credit > 0), { message: 'line_one_side', path: ['debit'] });
+
+export const createJournalEntrySchema = z.object({
+  legalEntityId: z.string().uuid(),
+  date: isoDate,
+  description: z.string().trim().min(1).max(500),
+  lines: z.array(journalLineSchema).min(2).max(100),
+}).refine((e) => Math.round(e.lines.reduce((s, l) => s + l.debit - l.credit, 0) * 100) === 0, { message: 'entry_unbalanced', path: ['lines'] });
+
+export const journalQuerySchema = z.object({
+  legalEntityId: z.string().uuid(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  accountId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const trialBalanceQuerySchema = z.object({
+  legalEntityId: z.string().uuid(),
+  from: isoDate,
+  to: isoDate,
+});
+
+export const accountCardQuerySchema = trialBalanceQuerySchema.extend({ accountId: z.string().uuid() });
+
+export const periodSchema = z.object({
+  legalEntityId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'month_invalid'),
+  status: z.enum(['open', 'closed']),
+});

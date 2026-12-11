@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
+import { BookOpen, Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -42,6 +42,7 @@ export function AppShell() {
     ...(tel.connected ? [{ to: '/calls', label: t('nav.calls'), icon: Phone, permission: 'crm.client.read' as const }] : []),
     { to: '/orders', label: t('nav.orders'), icon: ShoppingCart, permission: 'sales.order.read' },
     { to: '/invoices', label: t('nav.invoices'), icon: Receipt, permission: 'finance.invoice.read' },
+    { to: '/accounting', label: t('nav.accounting'), icon: BookOpen, permission: 'accounting.journal.read' },
     { to: '/products', label: t('nav.products'), icon: Package, permission: 'catalog.product.read' },
     { to: '/inventory', label: t('nav.inventory'), icon: Warehouse, permission: 'inventory.stock.read' },
     { to: '/team', label: t('nav.team'), icon: Users, permission: 'team.member.read' },

@@ -381,3 +381,22 @@ export interface AutomationRule {
   member: { id: string; name: string | null } | null; runs: number; lastRunAt: string | null; lastError: string | null; lastErrorAt: string | null;
   createdBy: { id: string; name: string | null } | null; createdAt: string; updatedAt: string;
 }
+export type AccountKind = 'active' | 'passive' | 'active_passive' | 'off_balance';
+export interface AccountingEntity { id: string; name: string; taxId: string | null; currency: string; vatPayer: boolean; isDefault: boolean; enabled: boolean }
+export interface LedgerAccount { id: string; code: string; name: string; nameEn: string | null; parentId: string | null; kind: AccountKind; isPostable: boolean; isSystem: boolean; isActive: boolean; hasEntries: boolean }
+export interface JournalEntry {
+  id: string; legalEntityId: string; number: number; date: string; description: string; sourceType: string; sourceId: string | null;
+  status: 'posted' | 'reversed'; total: number; reversalOfId: string | null; reversedBy: { id: string; number: number } | null; createdBy: string | null; createdAt: string;
+  lines: { id: string; account: { id: string; code: string; name: string }; debit: number; credit: number; company: { id: string; name: string | null } | null; memo: string | null }[];
+}
+export interface DrCr { debit: number; credit: number }
+export interface TrialBalance {
+  from: string; to: string;
+  rows: { accountId: string; code: string; name: string; kind: AccountKind; isGroup: boolean; level: number; opening: DrCr; turnover: DrCr; closing: DrCr }[];
+  totals: { opening: DrCr; turnover: DrCr; closing: DrCr };
+}
+export interface AccountCard {
+  account: { id: string; code: string; name: string; kind: AccountKind }; from: string; to: string; opening: number; closing: number; turnover: DrCr;
+  items: { entryId: string; number: number; date: string; description: string; account: string; contra: string[]; debit: number; credit: number; company: { id: string; name: string | null } | null; balance: number }[];
+}
+export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }
