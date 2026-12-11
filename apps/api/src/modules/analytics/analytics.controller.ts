@@ -1,12 +1,13 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import { clientsReportQuerySchema, salesReportQuerySchema, stockReportQuerySchema, teamReportQuerySchema } from '@crm/shared';
-import { RequirePermissions } from '../../common/decorators';
+import { RequireFeature, RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AnalyticsService } from './analytics.service';
 
 /** Reports across modules; each one requires the read permission of its data. */
 @Controller('analytics')
+@RequireFeature('analytics')
 export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 

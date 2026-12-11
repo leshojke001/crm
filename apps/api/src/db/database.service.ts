@@ -12,6 +12,8 @@ export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export interface DbContext {
   tenantId?: string | null;
   userId?: string | null;
+  /** Platform admin requests may read across organizations (RLS policies check app.is_platform_admin()). */
+  platformAdmin?: boolean;
 }
 
 /**
@@ -49,7 +51,8 @@ export class DatabaseService implements OnModuleDestroy {
   /** Changes the context of the current transaction (e.g. after creating a new organization). */
   async setContext(tx: Tx, ctx: DbContext): Promise<void> {
     await tx.execute(
-      sql`select set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true)`,
+      sql`select set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true), set_config('app.user_id', ${ctx.userId ?? ''}, true),
+                 set_config('app.platform_admin', ${ctx.platformAdmin ? 'on' : ''}, true)`,
     );
   }
 

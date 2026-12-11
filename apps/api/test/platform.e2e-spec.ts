@@ -1,0 +1,141 @@
+import { INestApplication } from '@nestjs/common';
+import type { Client } from 'pg';
+import { FEATURE_CODES } from '@crm/shared';
+import { addMember, api, bearer, bootApp, dbAs, register, Session, uniq } from './helpers';
+
+const V = '/api/v1';
+
+describe('Platform admin: plans and subscriptions', () => {
+  let app: INestApplication;
+  let db: Client;
+  let admin: Session;
+  let customer: Session;
+  let planId: string;
+  const get = (path: string, who: Session) => api(app).get(`${V}${path}`).set(bearer(who));
+  const post = (path: string, body: object, who: Session) => api(app).post(`${V}${path}`).set(bearer(who)).send(body);
+  const patch = (path: string, body: object, who: Session) => api(app).patch(`${V}${path}`).set(bearer(who)).send(body);
+  const put = (path: string, body: object, who: Session) => api(app).put(`${V}${path}`).set(bearer(who)).send(body);
+  const del = (path: string, who: Session) => api(app).delete(`${V}${path}`).set(bearer(who));
+
+  beforeAll(async () => {
+    app = await bootApp();
+    db = await dbAs('owner');
+    admin = await register(app, { org: 'Platform Owner Co', name: 'Platform Owner' });
+    customer = await register(app, { org: `Customer ${uniq()}`, name: 'Customer' });
+  });
+  afterAll(async () => {
+    await db.query('UPDATE platform.plans SET is_default = false WHERE is_default');
+    await db.end();
+    await app.close();
+  });
+
+  it('only platform admins open the panel', async () => {
+    expect((await get('/platform/plans', admin).expect(403)).body.error.code).toBe('platform_admin_required');
+    expect((await get('/me', admin).expect(200)).body.user.platformAdmin).toBe(false);
+    await db.query('UPDATE platform.users SET is_platform_admin = true WHERE email = $1', [admin.email]);
+    expect((await get('/me', admin).expect(200)).body.user.platformAdmin).toBe(true);
+    await get('/platform/plans', admin).expect(200);
+    expect((await get('/platform/organizations', customer).expect(403)).body.error.code).toBe('platform_admin_required');
+  });
+
+  it('creates plans with prices set by the owner; codes are unique', async () => {
+    const code = uniq('basic');
+    await post('/platform/plans', { code: 'Bad code!', name: 'X', priceMonth: 1 }, admin).expect(400);
+    await post('/platform/plans', { code, name: 'X', priceMonth: -5 }, admin).expect(400);
+    const res = await post('/platform/plans', {
+      code, name: 'Базовий', priceMonth: '499,50', priceYear: 4990, features: ['orders', 'finance', 'orders'], maxMembers: 2,
+    }, admin).expect(201);
+    planId = res.body.id;
+    expect(res.body).toMatchObject({ name: 'Базовий', priceMonth: 499.5, priceYear: 4990, features: ['orders', 'finance'], maxMembers: 2, currency: 'UAH', isDefault: false });
+    expect((await post('/platform/plans', { code, name: 'Dup', priceMonth: 0 }, admin).expect(409)).body.error.code).toBe('plan_code_taken');
+    const upd = await patch(`/platform/plans/${planId}`, { description: 'Для малого бізнесу' }, admin).expect(200);
+    expect(upd.body).toMatchObject({ description: 'Для малого бізнесу', priceMonth: 499.5, features: ['orders', 'finance'], maxMembers: 2 });
+    // Organizations can read the price list, never change it.
+    await post('/platform/plans', { code: uniq('x'), name: 'X', priceMonth: 1 }, customer).expect(403);
+  });
+
+  it('an organization without a plan keeps every feature', async () => {
+    const b = (await get('/billing', customer).expect(200)).body;
+    expect(b.subscription).toBeNull();
+    expect(b.features).toEqual(FEATURE_CODES);
+    expect(b.plans.some((p: { id: string }) => p.id === planId)).toBe(true);
+    await get('/analytics/sales?from=2026-01-01&to=2026-01-31', customer).expect(200);
+    await get('/warehouses', customer).expect(200);
+  });
+
+  it('a plan closes features outside it for everyone, the owner included', async () => {
+    await put(`/platform/organizations/${customer.tenantId}/subscription`, { planId, status: 'active', period: 'month', paidUntil: '2030-01-31' }, admin).expect(200);
+    const me = (await get('/me', customer).expect(200)).body;
+    expect(me.current.features).toEqual(['finance', 'orders']);
+    expect(me.current.permissions).not.toContain('inventory.stock.read');
+    expect(me.current.permissions).toContain('crm.client.read');
+    expect((await get('/warehouses', customer).expect(403)).body.error.code).toBe('feature_not_in_plan');
+    expect((await get('/analytics/team', customer).expect(403)).body.error.code).toBe('feature_not_in_plan');
+    expect((await get('/accounting/entities', customer).expect(403)).body.error.code).toBe('feature_not_in_plan');
+    await get('/orders', customer).expect(200);
+    await get('/invoices', customer).expect(200);
+    await get('/companies', customer).expect(200);
+    const b = (await get('/billing', customer).expect(200)).body;
+    expect(b.subscription).toMatchObject({ status: 'active', period: 'month', paidUntil: '2030-01-31', plan: { id: planId, name: 'Базовий' } });
+    expect(b.usage).toEqual({ members: 1, maxMembers: 2 });
+  });
+
+  it('enforces the employee limit of the plan', async () => {
+    const roles = (await get('/roles', customer).expect(200)).body as { id: string; systemKey: string | null }[];
+    const employeeRole = roles.find((r) => r.systemKey === 'employee')!.id;
+    const m = await addMember(app, customer, [employeeRole]);
+    const res = await post('/invitations', { email: `${uniq()}@example.com`, roleIds: [employeeRole] }, customer).expect(409);
+    expect(res.body.error.code).toBe('plan_member_limit');
+    // Deactivating an employee frees a seat.
+    await patch(`/members/${m.memberId}`, { status: 'disabled' }, customer).expect(200);
+    await post('/invitations', { email: `${uniq()}@example.com`, roleIds: [employeeRole] }, customer).expect(201);
+  });
+
+  it('lists organizations with their plan, owner and size; logs admin actions', async () => {
+    const list = (await get(`/platform/organizations?search=${encodeURIComponent('Customer')}&limit=200`, admin).expect(200)).body;
+    const row = list.items.find((o: { id: string }) => o.id === customer.tenantId);
+    expect(row).toMatchObject({ ownerEmail: customer.email, members: 1, subscription: { planId, planName: 'Базовий', status: 'active', paidUntil: '2030-01-31' } });
+    expect(list.total).toBeGreaterThanOrEqual(1);
+    const log = (await get(`/platform/log?organizationId=${customer.tenantId}`, admin).expect(200)).body;
+    expect(log[0]).toMatchObject({ action: 'subscription.set', admin: admin.email });
+  });
+
+  it('a plan in use cannot be deleted; removing the plan restores every feature', async () => {
+    expect((await del(`/platform/plans/${planId}`, admin).expect(409)).body.error.code).toBe('plan_in_use');
+    await del(`/platform/organizations/${customer.tenantId}/subscription`, admin).expect(204);
+    await get('/warehouses', customer).expect(200);
+    await del(`/platform/plans/${planId}`, admin).expect(204);
+    expect((await get('/platform/plans', admin).expect(200)).body.some((p: { id: string }) => p.id === planId)).toBe(false);
+  });
+
+  it('new organizations start on the default plan with its trial', async () => {
+    const res = await post('/platform/plans', { code: uniq('trial'), name: 'Пробний', priceMonth: 0, features: FEATURE_CODES, trialDays: 14, isDefault: true }, admin).expect(201);
+    expect(res.body.isDefault).toBe(true);
+    await post('/platform/plans', { code: uniq('x'), name: 'X', priceMonth: 0, isDefault: true, isActive: false }, admin).expect(400);
+    const fresh = await register(app, { org: `Fresh ${uniq()}` });
+    const b = (await get('/billing', fresh).expect(200)).body;
+    const until = new Date(Date.now() + 13 * 86400_000).toISOString().slice(0, 10);
+    expect(b.subscription).toMatchObject({ status: 'trial', paidUntil: until, plan: { id: res.body.id } });
+    // Only one default plan at a time.
+    const second = await post('/platform/plans', { code: uniq('def2'), name: 'Другий', priceMonth: 0, features: FEATURE_CODES, isDefault: true }, admin).expect(201);
+    const plans = (await get('/platform/plans', admin).expect(200)).body as { id: string; isDefault: boolean }[];
+    expect(plans.filter((p) => p.isDefault).map((p) => p.id)).toEqual([second.body.id]);
+    await patch(`/platform/plans/${second.body.id}`, { isDefault: false }, admin).expect(200);
+  });
+
+  it('the database keeps subscriptions and the admin log private to the platform', async () => {
+    const appDb = await dbAs('app');
+    try {
+      await appDb.query('BEGIN');
+      await appDb.query(`SELECT set_config('app.tenant_id', $1, true)`, [admin.tenantId]);
+      const subs = await appDb.query('SELECT tenant_id FROM platform.subscriptions');
+      expect(subs.rows.every((r) => r.tenant_id === admin.tenantId)).toBe(true);
+      expect((await appDb.query('SELECT count(*)::int AS n FROM platform.admin_log')).rows[0].n).toBe(0);
+      expect((await appDb.query('SELECT count(*)::int AS n FROM platform.tenants')).rows[0].n).toBe(1);
+      await expect(appDb.query(`UPDATE platform.plans SET price_month = 0`)).resolves.toMatchObject({ rowCount: 0 });
+      await appDb.query('ROLLBACK');
+    } finally {
+      await appDb.end();
+    }
+  });
+});

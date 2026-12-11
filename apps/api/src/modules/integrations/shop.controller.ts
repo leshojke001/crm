@@ -51,6 +51,7 @@ export class ShopController {
         await this.db.setContext(this.db.tx, { tenantId: found.tenantId, userId: shop.userId });
         const member = await this.access.loadMember(shop.userId, found.tenantId);
         if (!member) throw Errors.forbidden('integration_member_inactive');
+        if (!member.features.has('shop')) throw Errors.forbidden('feature_not_in_plan');
         const ctx = requestContext.getStore();
         if (ctx) ctx.member = member;
         return fn(shop.i);

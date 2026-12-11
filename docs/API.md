@@ -402,3 +402,17 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/analytics/team?from=&to=` | 🔑 (все; всю команду — `analytics.team.read`) | KPI по сотрудникам: `rows[{memberId, name, active, sales?{orders, revenue, margin?}, deals?{created, won, wonAmount, lost, open, winRate}, tasks?{done, overdue, onTimePct}, calls?{outgoing, answered, missed, talkMin}, newClients?}]`, `all`, `withCost`. |
 | GET | `/analytics/clients?from=&to=` | 🏢 (`sales.order.read` + `crm.client.read`) | `summary{clients, revenue, new, returning, newRevenue, lapsed, abc{A,B,C}, segments}`, `rows[{key, type, id, name, orders, revenue, avgOrder, share, firstOn, lastOn, daysSinceLast, abc, rfm{r,f,m}, segment, isNew}]`, `lapsed[{…, lastOn, ordersEver, revenueEver}]`. |
 | GET | `/analytics/stock?from=&to=&warehouseId=` | 🏢 (`inventory.stock.read`) | Товары в наличии и скорость продаж: `summary{inStock, units, value?, out, low, dead, deadValue?}`, `rows[{variantId, productId, name, sku, unit, category, onHand, reserved, minQty, sold, perDay, coverDays, turnover, lastSale, status: out\|low\|dead\|ok, value?}]`; стоимость — с `catalog.cost.read`. |
+
+## Тариф и платформа
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/billing` | 🏢 (`org.settings.read`) | `subscription{status: trial\|active\|past_due\|canceled, period: month\|year, paidUntil, plan}` или `null` (без тарифа — всё доступно), `features[]`, `usage{members, maxMembers}`, `plans[]` — публичные активные тарифы. |
+| GET | `/me` | 🔑 | Дополнительно: `user.platformAdmin`, `current.features[]`. |
+| GET/POST | `/platform/plans` | 👑 | Тарифы со счётчиком `subscribers`. Создание: `{code, name, description?, currency, priceMonth, priceYear?, features[], maxMembers?, trialDays, isPublic, isActive, isDefault, sort}`; `plan_code_taken`. |
+| PATCH/DELETE | `/platform/plans/:id` | 👑 | Изменение (код неизменен); удалить можно только тариф без организаций (`plan_in_use`). Тариф по умолчанию один и активный (`default_plan_inactive`). |
+| GET | `/platform/organizations?search=&status=&limit=&offset=` | 👑 | `{total, items[{id, name, slug, status, createdAt, members, ownerEmail, subscription{planId, planName, status, period, paidUntil}\|null}]}`. |
+| PUT/DELETE | `/platform/organizations/:id/subscription` | 👑 | Назначить тариф `{planId, status, period, paidUntil?}` / снять (организации снова доступно всё). |
+| GET | `/platform/log?organizationId=` | 👑 | Последние 100 действий админов платформы. |
+
+👑 — владелец платформы (`platform_admin_required`). Модуль вне тарифа: `403 feature_not_in_plan`; лимит сотрудников: `409 plan_member_limit`.

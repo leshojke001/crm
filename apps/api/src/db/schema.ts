@@ -3,7 +3,7 @@
  * The source of truth for the database is the SQL in /migrations; keep these in sync.
  */
 import { sql } from 'drizzle-orm';
-import { boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
+import { bigserial, boolean, customType, date, inet, integer, jsonb, numeric, pgSchema, primaryKey, text, timestamp, uuid, char } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'bytea' });
 const citext = customType<{ data: string }>({ dataType: () => 'citext' });
@@ -49,6 +49,7 @@ export const users = platform.table('users', {
   lockedUntil: ts('locked_until'),
   failedLogins: integer('failed_logins').notNull().default(0),
   passwordChangedAt: ts('password_changed_at'),
+  isPlatformAdmin: boolean('is_platform_admin').notNull().default(false),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -1186,3 +1187,42 @@ export const taxInvoices = app.table('tax_invoices', {
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
+
+// ---------------------------------------------------------------- stage 5: plans & subscriptions
+export const plans = platform.table('plans', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  code: citext('code').notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  currency: char('currency', { length: 3 }).notNull(),
+  priceMonth: numeric('price_month', { precision: 19, scale: 4, mode: 'number' }).notNull(),
+  priceYear: numeric('price_year', { precision: 19, scale: 4, mode: 'number' }),
+  features: text('features').array().notNull().default(sql`'{}'::text[]`),
+  maxMembers: integer('max_members'),
+  trialDays: integer('trial_days').notNull().default(0),
+  isPublic: boolean('is_public').notNull().default(true),
+  isActive: boolean('is_active').notNull().default(true),
+  isDefault: boolean('is_default').notNull().default(false),
+  sort: integer('sort').notNull().default(100),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const subscriptions = platform.table('subscriptions', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  planId: uuid('plan_id').notNull(),
+  status: text('status').notNull(),
+  period: text('period').notNull().default('month'),
+  paidUntil: date('paid_until', { mode: 'string' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const adminLog = platform.table('admin_log', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  at: ts('at').notNull().defaultNow(),
+  userId: uuid('user_id').notNull(),
+  tenantId: uuid('tenant_id'),
+  action: text('action').notNull(),
+  details: jsonb('details').notNull().default(sql`'{}'::jsonb`),
+});

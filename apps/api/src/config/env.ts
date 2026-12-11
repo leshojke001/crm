@@ -39,6 +39,8 @@ const envSchema = z
     RINGOSTAT_API_URL: z.string().url().default('https://api.ringostat.net/'),
     /** Background jobs in this process (webhook delivery, parcel tracking). Turn off on extra API replicas if you run a separate worker. */
     WORKER_ENABLED: bool.default(true),
+    /** Comma-separated e-mails of platform owners (admin panel: plans, organizations). Also settable per user in the database. */
+    PLATFORM_ADMIN_EMAILS: z.string().default(''),
     /** Webhooks to private / local addresses (development only; refused in production). */
     WEBHOOKS_ALLOW_PRIVATE: bool.optional(),
   })
@@ -56,7 +58,7 @@ const envSchema = z
     }
   });
 
-export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean; WEBHOOKS_ALLOW_PRIVATE: boolean; corsOrigins: string[] };
+export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean; WEBHOOKS_ALLOW_PRIVATE: boolean; corsOrigins: string[]; platformAdminEmails: string[] };
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
@@ -70,6 +72,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     WEBHOOKS_ALLOW_PRIVATE: env.WEBHOOKS_ALLOW_PRIVATE ?? env.NODE_ENV !== 'production',
     corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
+    platformAdminEmails: env.PLATFORM_ADMIN_EMAILS.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   };
 }
 

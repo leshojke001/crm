@@ -1,4 +1,4 @@
-import type { PermissionCode, Scope } from '@crm/shared';
+import type { BillingPeriod, Feature, PermissionCode, Scope, SubscriptionStatus } from '@crm/shared';
 
 export interface Organization {
   id: string;
@@ -14,9 +14,9 @@ export interface Organization {
 }
 
 export interface Me {
-  user: { id: string; email: string; fullName: string; phone: string | null; locale: string; emailVerified: boolean; createdAt: string };
+  user: { id: string; email: string; fullName: string; phone: string | null; locale: string; emailVerified: boolean; createdAt: string; platformAdmin: boolean };
   organizations: Organization[];
-  current: { organization: Organization; memberId: string; isOwner: boolean; permissions: PermissionCode[]; scopes: Partial<Record<PermissionCode, Scope>> } | null;
+  current: { organization: Organization; memberId: string; isOwner: boolean; permissions: PermissionCode[]; scopes: Partial<Record<PermissionCode, Scope>>; features: Feature[] } | null;
 }
 
 export interface RoleRef { id: string; name: string; systemKey: 'admin' | 'employee' | null }
@@ -452,3 +452,20 @@ export interface StockReport {
   }[];
 }
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }
+
+// ---------------------------------------------------------------- plans & billing (stage 5)
+export interface Plan {
+  id: string; code: string; name: string; description: string; currency: string;
+  priceMonth: number; priceYear: number | null; features: Feature[]; maxMembers: number | null; trialDays: number;
+  isPublic: boolean; isActive: boolean; isDefault: boolean; sort: number; subscribers?: number;
+}
+export interface Subscription { status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null; plan: Plan }
+export interface BillingOverview {
+  subscription: Subscription | null; plans: Plan[]; features: Feature[];
+  usage: { members: number; maxMembers: number | null };
+}
+export interface PlatformOrganization {
+  id: string; name: string; slug: string; status: Organization['status']; createdAt: string; members: number; ownerEmail: string | null;
+  subscription: { planId: string; planName: string; status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null } | null;
+}
+export interface PlatformLogEntry { id: number; at: string; action: string; details: Record<string, unknown>; tenantId: string | null; admin: string }

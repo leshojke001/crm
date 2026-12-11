@@ -3,6 +3,7 @@
  *   BASE_URL=http://localhost:5173 node apps/web/e2e/smoke.mjs
  * Requires Playwright with Chromium (npx playwright install chromium).
  * Creates real accounts in the target database — run it against dev/test only.
+ * SMOKE_DATABASE_URL (optional, e.g. the API's DATABASE_URL) also checks the platform owner's panel.
  */
 import { createRequire } from 'node:module';
 
@@ -19,6 +20,8 @@ const PASSWORD = 'Secret12345';
 // Delivery and telephony steps: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/,
 // UKRPOSHTA_API_URL=http://127.0.0.1:<port + 1>/ and BINOTEL_API_URL=http://127.0.0.1:<port + 2>/
 const CARRIERS_PORT = process.env.FAKE_CARRIERS_PORT;
+// Platform admin step: a database URL whose role may update platform.users (the API's own URL works).
+const SMOKE_DB = process.env.SMOKE_DATABASE_URL;
 const npServer = CARRIERS_PORT ? await startFakeNovaPoshta(Number(CARRIERS_PORT)) : null;
 const upServer = CARRIERS_PORT ? await startFakeUkrposhta(Number(CARRIERS_PORT) + 1) : null;
 const pbxServer = CARRIERS_PORT ? await startFakeBinotel(Number(CARRIERS_PORT) + 2) : null;
@@ -643,6 +646,51 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByText('Товарів у наявності').waitFor();
   await p.locator('th', { hasText: 'Днів запасу' }).waitFor();
   await shot(p, '31-analytics-stock');
+
+  // 6s. plan & billing: without a plan the organization has everything
+  await p.getByRole('link', { name: 'Тариф і оплата' }).first().click();
+  await p.getByText('Без обмежень', { exact: true }).waitFor();
+  await shot(p, '32-billing-unlimited');
+
+  // 6t. platform owner's panel (needs SMOKE_DATABASE_URL to make the owner a platform admin)
+  if (SMOKE_DB) {
+    const { Client } = createRequire(new URL('../../api/package.json', import.meta.url))('pg');
+    const c = new Client({ connectionString: SMOKE_DB });
+    await c.connect();
+    await c.query('UPDATE platform.users SET is_platform_admin = true WHERE email = $1', [ownerEmail]);
+    await c.end();
+    await p.reload();
+    await p.getByRole('link', { name: 'Платформа' }).first().click();
+    await p.getByRole('tab', { name: 'Тарифи' }).click();
+    await p.getByRole('button', { name: 'Новий тариф' }).click();
+    const pd = p.getByRole('dialog');
+    await pd.getByLabel('Назва').fill('Старт');
+    await pd.getByLabel('Код').fill(`start-${stamp}`);
+    await pd.getByLabel('Ціна за місяць').fill('499');
+    await pd.getByLabel('Ціна за рік').fill('4990');
+    await pd.getByLabel('Ліміт співробітників').fill('10');
+    await pd.getByLabel('Бухоблік і ПДВ').uncheck();
+    await pd.getByLabel('Аналітика та KPI').uncheck();
+    await pd.getByRole('button', { name: 'Зберегти' }).click();
+    await p.locator('[data-testid="plan-row"]', { hasText: 'Старт' }).first().waitFor();
+    await shot(p, '33-platform-plans');
+    await p.getByRole('tab', { name: 'Організації' }).click();
+    await p.getByLabel('Назва, адреса або e-mail власника').fill(ownerEmail);
+    const row = p.locator('[data-testid="org-row"]', { hasText: ownerEmail });
+    await row.getByRole('button', { name: 'Змінити тариф' }).click();
+    const sd = p.getByRole('dialog');
+    await sd.locator('select[name="planId"]').selectOption({ label: 'Старт' });
+    await sd.getByLabel(/Оплачено до/).fill('2030-12-31');
+    await sd.getByRole('button', { name: 'Зберегти' }).click();
+    await row.getByText('Старт').waitFor();
+    await shot(p, '34-platform-orgs');
+    await p.reload();
+    await p.getByRole('link', { name: 'Тариф і оплата' }).first().click();
+    await p.getByText('Оплачено до').first().waitFor();
+    if (await p.getByRole('link', { name: 'Бухоблік' }).count()) throw new Error('accounting is still in the menu outside the plan');
+    if (await p.getByRole('link', { name: 'Аналітика' }).count()) throw new Error('analytics is still in the menu outside the plan');
+    await shot(p, '35-billing-plan');
+  }
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

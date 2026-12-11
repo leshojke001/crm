@@ -10,6 +10,7 @@ import { DatabaseService } from '../../db/database.service';
 import { users } from '../../db/schema';
 import { OrganizationsService } from '../organizations/organizations.service';
 import { AccessService } from '../roles/access.service';
+import { PlatformAdminService } from '../platform/platform-admin.service';
 
 const profileColumns = {
   id: users.id, email: users.email, fullName: users.fullName, phone: users.phone, locale: users.locale,
@@ -23,6 +24,7 @@ export class MeController {
     private readonly db: DatabaseService,
     private readonly orgs: OrganizationsService,
     private readonly access: AccessService,
+    private readonly platformAdmins: PlatformAdminService,
   ) {}
 
   /** Everything the web app needs after sign-in: profile, organizations, and rights in the selected one. */
@@ -43,10 +45,12 @@ export class MeController {
           isOwner: member.isOwner,
           permissions: [...member.permissions].sort(),
           scopes: Object.fromEntries(member.scopes),
+          features: [...member.features].sort(),
         };
       }
     }
-    return { user: { ...user, emailVerified: !!user.emailVerified }, organizations, current };
+    const platformAdmin = await this.platformAdmins.isAdmin(auth.userId);
+    return { user: { ...user, emailVerified: !!user.emailVerified, platformAdmin }, organizations, current };
   }
 
   @Patch()
