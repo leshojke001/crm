@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Download } from 'lucide-react';
+import { SALES_GROUPS, type SalesGroup } from '@crm/shared';
+import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/form';
+import { Alert, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
+import { Tabs } from '@/components/ui/tabs';
+import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
+import { useSession } from '@/lib/session';
+import type { SalesReport } from '@/lib/types';
+import { Delta, useFormat } from '../dashboard/Kpi';
+import { RevenueChart, useBucketLabel } from '../dashboard/RevenueChart';
+import { RangePicker, downloadCsv, useRange } from './common';
+
+type Tab = 'sales';
+
+/** Reports: sales (more tabs follow: team, clients, stock). */
+export function AnalyticsPage() {
+  const { t } = useTranslation();
+  const { can } = useSession();
+  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }] as const).filter((x) => can(x.perm));
+  const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'sales');
+  return (
+    <>
+      <PageHeader title={t('analytics.title')} subtitle={t('analytics.subtitle')} />
+      {tabs.length > 1 && <Tabs<Tab> value={tab} onChange={setTab} tabs={tabs.map((x) => ({ id: x.id, label: x.label }))} />}
+      {tab === 'sales' && <SalesTab />}
+    </>
+  );
+}
+
+function SalesTab() {
+  const { t } = useTranslation();
+  const r = useRange('month');
+  const [groupBy, setGroupBy] = useState<SalesGroup>('period');
+  const q = useQuery({
+    queryKey: ['analytics-sales', r.range, groupBy], placeholderData: keepPreviousData,
+    queryFn: () => api.get<SalesReport>(`/analytics/sales?from=${r.range.from}&to=${r.range.to}&groupBy=${groupBy}`),
+  });
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <RangePicker r={r} />
+        <Select className="w-auto" aria-label={t('analytics.groupBy')} value={groupBy} onChange={(e) => setGroupBy(e.target.value as SalesGroup)}>
+          {SALES_GROUPS.map((g) => <option key={g} value={g}>{t(`analytics.by_${g}`)}</option>)}
+        </Select>
+      </div>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : <SalesBody data={q.data} />}
+    </div>
+  );
+}
+
+function SalesBody({ data }: { data: SalesReport }) {
+  const { t, i18n } = useTranslation();
+  const f = useFormat(data.currency);
+  const label = useBucketLabel(data.bucket ?? 'day');
+  const pct = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const rowLabel = (x: SalesReport['rows'][number]) => (data.groupBy === 'period' ? (data.bucket === 'week' ? t('dashboard.weekOf', { date: label.long(x.key!) }) : label.long(x.key!))
+    : x.label ?? t(`analytics.none_${data.groupBy}`));
+  const tiles = [
+    { label: t('analytics.revenue'), value: f.money(data.totals.revenue), cur: data.totals.revenue, prev: data.previous.revenue },
+    { label: t('analytics.orders'), value: f.num(data.totals.orders), cur: data.totals.orders, prev: data.previous.orders },
+    { label: t('analytics.avgOrder'), value: f.money(data.totals.orders ? data.totals.revenue / data.totals.orders : 0), cur: data.totals.orders ? data.totals.revenue / data.totals.orders : 0, prev: data.previous.orders ? data.previous.revenue / data.previous.orders : 0 },
+    ...(data.withCost ? [{ label: t('analytics.margin'), value: f.money(data.totals.margin!), cur: data.totals.margin!, prev: data.previous.margin!, hint: data.totals.marginPct === null ? undefined : `${pct.format(data.totals.marginPct!)}%` }] : []),
+  ];
+  const exportCsv = () => downloadCsv(`sales-${data.groupBy}-${data.from}-${data.to}.csv`,
+    [t(`analytics.by_${data.groupBy}`), t('analytics.orders'), t('analytics.qty'), t('analytics.revenue'), t('analytics.net'), ...(data.withCost ? [t('analytics.cost'), t('analytics.margin'), t('analytics.marginPct')] : []), t('analytics.share')],
+    data.rows.map((x) => [rowLabel(x), x.orders, x.qty, x.revenue, x.net, ...(data.withCost ? [x.cost!, x.margin!, x.marginPct ?? null] : []), x.share]));
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {tiles.map((x) => (
+          <Card key={x.label} className="p-4">
+            <div className="text-sm text-slate-500">{x.label}</div>
+            <div className="mt-1 flex flex-wrap items-baseline gap-2"><span className="text-2xl font-semibold text-slate-900">{x.value}</span><Delta cur={x.cur} prev={x.prev} /></div>
+            {'hint' in x && x.hint && <div className="mt-1 text-xs text-slate-500">{t('analytics.marginPct')}: {x.hint}</div>}
+          </Card>
+        ))}
+      </div>
+      <p className="text-xs text-slate-500">{t('analytics.salesNote')}</p>
+      {data.groupBy === 'period' && data.bucket && (
+        <Card className="p-4"><RevenueChart sales={{ bucket: data.bucket, series: data.rows.map((x) => ({ bucket: x.key!, revenue: x.revenue, orders: x.orders })) }} money={f.money} /></Card>
+      )}
+      <Card className="overflow-x-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+          <span className="text-sm font-medium text-slate-700">{t(`analytics.by_${data.groupBy}`)}</span>
+          <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!data.rows.length}><Download className="h-4 w-4" />{t('analytics.exportCsv')}</Button>
+        </div>
+        {!data.rows.length ? <EmptyState>{t('analytics.noSales')}</EmptyState> : (
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-2">{t(`analytics.by_${data.groupBy}`)}</th><th className="px-4 py-2 text-right">{t('analytics.orders')}</th>
+                <th className="px-4 py-2 text-right">{t('analytics.revenue')}</th><th className="px-4 py-2 text-right">{t('analytics.net')}</th>
+                {data.withCost && <><th className="px-4 py-2 text-right">{t('analytics.cost')}</th><th className="px-4 py-2 text-right">{t('analytics.margin')}</th></>}
+                <th className="px-4 py-2 text-right">{t('analytics.share')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {data.rows.map((x) => (
+                <tr key={x.key ?? 'none'} className={x.orders ? '' : 'text-slate-400'}>
+                  <td className="px-4 py-2">{rowLabel(x)}</td><td className="px-4 py-2 text-right">{f.num(x.orders)}</td>
+                  <td className="px-4 py-2 text-right">{f.money(x.revenue)}</td><td className="px-4 py-2 text-right">{f.money(x.net)}</td>
+                  {data.withCost && <><td className="px-4 py-2 text-right">{f.money(x.cost!)}</td>
+                    <td className="px-4 py-2 text-right">{f.money(x.margin!)}{x.marginPct !== null && <span className="ml-1 text-xs text-slate-500">{pct.format(x.marginPct!)}%</span>}</td></>}
+                  <td className="px-4 py-2 text-right">{pct.format(x.share)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}

@@ -6,7 +6,7 @@ import { Card, EmptyState, Spinner } from '@/components/ui/misc';
 import type { Dashboard } from '@/lib/types';
 import { RevenueChart } from './RevenueChart';
 
-function useFormat(currency: string) {
+export function useFormat(currency: string) {
   const { i18n } = useTranslation();
   const money = new Intl.NumberFormat(i18n.language, { style: 'currency', currency, maximumFractionDigits: 0 });
   const moneyCompact = new Intl.NumberFormat(i18n.language, { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 });
@@ -20,7 +20,7 @@ function useFormat(currency: string) {
 }
 
 /** Change against the previous period of the same length; up is good for every metric shown with it. */
-function Delta({ cur, prev }: { cur: number; prev: number }) {
+export function Delta({ cur, prev }: { cur: number; prev: number }) {
   const { t } = useTranslation();
   if (!prev) return null;
   const pct = Math.round(((cur - prev) / prev) * 100);

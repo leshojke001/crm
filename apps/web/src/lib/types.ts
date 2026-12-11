@@ -416,4 +416,9 @@ export interface TaxRegister {
   items: TaxInvoice[];
   summary: { invoices: { count: number; base: number; vat: number }; adjustments: { count: number; base: number; vat: number }; liabilities: number; unregistered: number };
 }
+export interface SalesTotals { orders: number; qty: number; revenue: number; net: number; cost?: number; margin?: number; marginPct?: number | null }
+export interface SalesReport {
+  from: string; to: string; currency: string; groupBy: 'period' | 'manager' | 'company' | 'product' | 'category'; bucket?: 'day' | 'week' | 'month'; withCost: boolean;
+  totals: SalesTotals; previous: SalesTotals & { from: string; to: string }; rows: (SalesTotals & { key: string | null; label: string | null; share: number })[];
+}
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }

@@ -26,7 +26,7 @@ export function useBucketLabel(bucket: Sales['bucket']) {
  * Revenue by day / week / month: one series, so no legend; columns from one baseline,
  * hover or keyboard focus shows the value, and the same numbers are available as a table.
  */
-export function RevenueChart({ sales, money }: { sales: Sales; money: (n: number) => string }) {
+export function RevenueChart({ sales, money }: { sales: Pick<Sales, 'bucket' | 'series'>; money: (n: number) => string }) {
   const { t, i18n } = useTranslation();
   const [table, setTable] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
