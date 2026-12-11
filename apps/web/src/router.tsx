@@ -28,7 +28,8 @@ import { AutomationPage } from '@/pages/automation/AutomationPage';
 import { AccountingPage } from '@/pages/accounting/AccountingPage';
 import { AnalyticsPage } from '@/pages/analytics/AnalyticsPage';
 import { BillingPage } from '@/pages/billing/BillingPage';
-import { PlatformPage } from '@/pages/platform/PlatformPage';
+import { InvoiceDocument } from '@/pages/billing/InvoiceDocument';
+import { PlatformInvoice, PlatformPage } from '@/pages/platform/PlatformPage';
 import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
 import { ProductPage } from '@/pages/catalog/ProductPage';
 import { ProductsPage } from '@/pages/catalog/ProductsPage';
@@ -100,7 +101,9 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/accounting', component: guarded('accounting.journal.read', AccountingPage) }),
     createRoute({ getParentRoute: () => app, path: '/analytics', component: guarded('sales.order.read', AnalyticsPage, 'analytics') }),
     createRoute({ getParentRoute: () => app, path: '/billing', component: guarded('org.settings.read', BillingPage) }),
+    createRoute({ getParentRoute: () => app, path: '/billing/invoices/$id', component: guarded('org.settings.read', InvoiceDocument) }),
     createRoute({ getParentRoute: () => app, path: '/platform', component: PlatformPage }),
+    createRoute({ getParentRoute: () => app, path: '/platform/invoices/$id', component: PlatformInvoice }),
     createRoute({ getParentRoute: () => app, path: '/calls', component: guarded('crm.client.read', CallsPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders', component: guarded('sales.order.read', OrdersPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders/new', component: guarded('sales.order.manage', OrderForm) }),

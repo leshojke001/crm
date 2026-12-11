@@ -7,6 +7,7 @@ export const MANUAL_TX = 'crm:manual-tx';
 export const PERMISSIONS_KEY = 'crm:permissions';
 export const PLATFORM_ADMIN = 'crm:platform-admin';
 export const FEATURE_KEY = 'crm:feature';
+export const ALLOW_SUSPENDED = 'crm:allow-suspended';
 
 /** No access token required. */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -20,3 +21,5 @@ export const RequirePermissions = (...codes: PermissionCode[]) => SetMetadata(PE
 export const PlatformAdmin = () => SetMetadata(PLATFORM_ADMIN, true);
 /** The organization's plan must include this feature (for routes not covered by a feature's permissions). */
 export const RequireFeature = (feature: Feature) => SetMetadata(FEATURE_KEY, feature);
+/** Allowed to change data while the organization is suspended (read-only), e.g. paying for the subscription. */
+export const AllowWhenSuspended = () => SetMetadata(ALLOW_SUSPENDED, true);

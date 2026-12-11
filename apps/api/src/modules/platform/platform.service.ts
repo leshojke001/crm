@@ -7,11 +7,12 @@ import { adminLog, plans, subscriptions, tenants, users } from '../../db/schema'
 import { Errors, pgCode } from '../../common/errors';
 import { planColumns } from './billing.service';
 import { PlatformAdminService } from './platform-admin.service';
+import { SubscriptionInvoicesService } from './subscription-invoices.service';
 
 /** The platform owner's panel: plans and the organizations on them. Runs with the platform admin context. */
 @Injectable()
 export class PlatformService {
-  constructor(private readonly db: DatabaseService, private readonly admins: PlatformAdminService) {}
+  constructor(private readonly db: DatabaseService, private readonly admins: PlatformAdminService, private readonly invoices: SubscriptionInvoicesService) {}
 
   listPlans() {
     return this.db.tx.select({ ...planColumns, subscribers: sql<number>`(select count(*)::int from platform.subscriptions s where s.plan_id = ${plans.id})` })
@@ -103,6 +104,7 @@ export class PlatformService {
     const values = { planId: plan.id, status: input.status, period: input.period, paidUntil: input.paidUntil };
     await this.db.tx.insert(subscriptions).values({ tenantId, ...values })
       .onConflictDoUpdate({ target: subscriptions.tenantId, set: values });
+    await this.invoices.syncTenantStatus(tenantId);
     await this.admins.log('subscription.set', tenantId, { plan: plan.code, status: input.status, period: input.period, paidUntil: input.paidUntil });
     return { ok: true };
   }
@@ -111,12 +113,13 @@ export class PlatformService {
   async removeSubscription(tenantId: string) {
     await this.assertTenant(tenantId);
     await this.db.tx.delete(subscriptions).where(eq(subscriptions.tenantId, tenantId));
+    await this.invoices.syncTenantStatus(tenantId);
     await this.admins.log('subscription.removed', tenantId, {});
   }
 
   async log(tenantId?: string) {
     return this.db.tx.select({ id: adminLog.id, at: adminLog.at, action: adminLog.action, details: adminLog.details, tenantId: adminLog.tenantId, admin: users.email })
-      .from(adminLog).innerJoin(users, eq(users.id, adminLog.userId))
+      .from(adminLog).leftJoin(users, eq(users.id, adminLog.userId))
       .where(tenantId ? eq(adminLog.tenantId, tenantId) : undefined)
       .orderBy(desc(adminLog.at), desc(adminLog.id)).limit(100);
   }

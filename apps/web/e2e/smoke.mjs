@@ -690,6 +690,30 @@ await e.waitForSelector('text=Вітаємо, Марія');
     if (await p.getByRole('link', { name: 'Бухоблік' }).count()) throw new Error('accounting is still in the menu outside the plan');
     if (await p.getByRole('link', { name: 'Аналітика' }).count()) throw new Error('analytics is still in the menu outside the plan');
     await shot(p, '35-billing-plan');
+
+    // 6u. manual subscription invoice: requisites → invoice → marked paid by the platform owner
+    await p.getByRole('link', { name: 'Платформа' }).first().click();
+    await p.getByRole('tab', { name: 'Налаштування' }).click();
+    await p.getByLabel(/Отримувач \(ФОП/).fill('ФОП Петренко О. І.');
+    await p.getByLabel(/^ЄДРПОУ \/ РНОКПП/).fill('3012345678');
+    await p.getByLabel(/^IBAN/).fill('UA213223130000026007233566001');
+    await p.getByLabel(/^Додатково/).fill('Без ПДВ');
+    await p.getByRole('button', { name: 'Зберегти' }).click();
+    await p.waitForSelector('text=Зміни збережено');
+    await p.getByRole('link', { name: 'Тариф і оплата' }).first().click();
+    await p.getByRole('button', { name: 'Рахунок на продовження' }).click();
+    await p.getByTestId('billing-invoice').getByText('ФОП Петренко О. І.').waitFor();
+    await p.getByText(/Підписка andQ, тариф «Старт»/).waitFor();
+    await shot(p, '36-subscription-invoice');
+    await p.getByRole('link', { name: 'Платформа' }).first().click();
+    await p.getByRole('tab', { name: 'Рахунки' }).click();
+    const invRow = p.locator('[data-testid="platform-invoice-row"]', { hasText: 'Старт' }).first();
+    await invRow.getByRole('button', { name: 'Оплачено' }).click();
+    await shot(p, '37-platform-pay');
+    await p.getByRole('dialog').getByRole('button', { name: 'Оплачено' }).click();
+    await p.waitForSelector('text=Зміни збережено');
+    await p.getByRole('link', { name: 'Тариф і оплата' }).first().click();
+    await p.locator('[data-testid="billing-invoice-row"]', { hasText: 'Оплачено' }).first().waitFor();
   }
 
   // 7. settings, language, audit log
