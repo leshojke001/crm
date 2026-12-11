@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Pencil, Plus } from 'lucide-react';
-import { createWarehouseSchema, STOCK_DOCUMENT_KINDS } from '@crm/shared';
+import { createWarehouseSchema, STOCK_DOCUMENT_ALL_KINDS, STOCK_DOCUMENT_KINDS } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select } from '@/components/ui/form';
@@ -89,7 +89,7 @@ function Documents({ s, warehouses }: { s: Search; warehouses: Warehouse[] }) {
     <>
       <div className="mb-4 flex flex-wrap gap-2">
         <Select className="w-auto" value={s.kind ?? ''} onChange={(e) => go({ kind: e.target.value || undefined })} aria-label={t('inventory.allKinds')}>
-          <option value="">{t('inventory.allKinds')}</option>{STOCK_DOCUMENT_KINDS.map((k) => <option key={k} value={k}>{t(`inventory.kind_${k}`)}</option>)}
+          <option value="">{t('inventory.allKinds')}</option>{STOCK_DOCUMENT_ALL_KINDS.map((k) => <option key={k} value={k}>{t(`inventory.kind_${k}`)}</option>)}
         </Select>
         {warehouses.length > 1 && (
           <Select className="w-auto" value={s.warehouseId ?? ''} onChange={(e) => go({ warehouseId: e.target.value || undefined })} aria-label={t('inventory.warehouse')}>
@@ -118,7 +118,7 @@ function Documents({ s, warehouses }: { s: Search; warehouses: Warehouse[] }) {
                         {t('inventory.docTitle', { kind: t(`inventory.kind_${d.kind}`), n: d.number })}
                       </Link>
                       {d.status === 'canceled' && <Badge tone="red" className="ml-2">{t('inventory.status_canceled')}</Badge>}
-                      {(d.supplier?.name || d.comment) && <div className="mt-0.5 truncate text-xs text-slate-500">{d.supplier?.name ?? d.comment}</div>}
+                      {(d.order || d.supplier?.name || d.comment) && <div className="mt-0.5 truncate text-xs text-slate-500">{d.order ? t('inventory.orderRef', { n: d.order.number }) : d.supplier?.name ?? d.comment}</div>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-slate-600">{date.format(new Date(`${d.docDate}T00:00`))}</td>
                     <td className="hidden px-4 py-3 text-slate-600 md:table-cell">{d.warehouse.name}{d.toWarehouse && ` → ${d.toWarehouse.name}`}</td>

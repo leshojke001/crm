@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { InfoRow, TagBadge } from '../clients/common';
 import { Timeline } from '../clients/Timeline';
 import { TasksSection } from '../tasks/common';
+import { OrdersSection } from '../orders/common';
 import { DealDialog, LostReasonDialog, STAGE_DOT, StatusBadge, useMoney, usePipelines } from './common';
 
 export function DealPage() {
@@ -114,6 +115,7 @@ export function DealPage() {
             {d.description && <p className="mt-3 whitespace-pre-wrap border-t border-slate-100 pt-3 text-sm text-slate-700">{d.description}</p>}
           </Card>
           <TasksSection filter="dealId" preset={{ deal: { id: d.id, label: d.title }, company, contact }} canCreate={d.canEdit} />
+          <OrdersSection filter="dealId" id={d.id} />
           <Card className="p-5">
             <h2 className="mb-3 font-semibold text-slate-900">{t('deals.history')}</h2>
             <ol className="space-y-2 text-sm">

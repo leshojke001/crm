@@ -575,7 +575,7 @@ export const serialNumbers = app.table('serial_numbers', {
 export const stockDocuments = app.table('stock_documents', {
   tenantId: uuid('tenant_id').notNull(),
   id: uuid('id').notNull().defaultRandom(),
-  kind: text('kind').$type<'receipt' | 'write_off' | 'transfer' | 'count'>().notNull(),
+  kind: text('kind').$type<'receipt' | 'write_off' | 'transfer' | 'count' | 'shipment' | 'return'>().notNull(),
   number: integer('number').notNull(),
   status: text('status').$type<'posted' | 'canceled'>().notNull().default('posted'),
   warehouseId: uuid('warehouse_id').notNull(),
@@ -585,6 +585,7 @@ export const stockDocuments = app.table('stock_documents', {
   supplierRef: text('supplier_ref'),
   comment: text('comment'),
   currency: char('currency', { length: 3 }),
+  orderId: uuid('order_id'),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   canceledAt: ts('canceled_at'),
@@ -618,4 +619,91 @@ export const stockMovements = app.table('stock_movements', {
   lineId: uuid('line_id'),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+// ---------------------------------------------------------------- orders and returns (0007)
+export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'completed' | 'canceled';
+export const orders = app.table('orders', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  number: integer('number').notNull(),
+  status: text('status').$type<OrderStatus>().notNull().default('new'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  dealId: uuid('deal_id'),
+  warehouseId: uuid('warehouse_id').notNull(),
+  ownerId: uuid('owner_id'),
+  currency: char('currency', { length: 3 }).notNull(),
+  subtotal: qty('subtotal').notNull().default(0),
+  discountTotal: qty('discount_total').notNull().default(0),
+  taxTotal: qty('tax_total').notNull().default(0),
+  total: qty('total').notNull().default(0),
+  returnedTotal: qty('returned_total').notNull().default(0),
+  deliveryAddress: text('delivery_address'),
+  comment: text('comment'),
+  orderedAt: ts('ordered_at').notNull().defaultNow(),
+  confirmedAt: ts('confirmed_at'),
+  shippedAt: ts('shipped_at'),
+  completedAt: ts('completed_at'),
+  canceledAt: ts('canceled_at'),
+  cancelReason: text('cancel_reason'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const orderItems = app.table('order_items', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  orderId: uuid('order_id').notNull(),
+  lineNo: integer('line_no').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  name: text('name').notNull(),
+  sku: text('sku').notNull(),
+  unit: text('unit').notNull(),
+  qty: qty('qty').notNull(),
+  unitPrice: qty('unit_price').notNull(),
+  discountPct: numeric('discount_pct', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+  vatRate: numeric('vat_rate', { precision: 5, scale: 2, mode: 'number' }),
+  discountTotal: qty('discount_total').notNull().default(0),
+  taxTotal: qty('tax_total').notNull().default(0),
+  lineTotal: qty('line_total').notNull(),
+  qtyShipped: qty('qty_shipped').notNull().default(0),
+  qtyReturned: qty('qty_returned').notNull().default(0),
+}, pk);
+
+export const orderStatusHistory = app.table('order_status_history', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  orderId: uuid('order_id').notNull(),
+  fromStatus: text('from_status'),
+  toStatus: text('to_status').notNull(),
+  comment: text('comment'),
+  changedBy: uuid('changed_by'),
+  changedAt: ts('changed_at').notNull().default(sql`clock_timestamp()`),
+}, pk);
+
+export const returns = app.table('returns', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  number: integer('number').notNull(),
+  orderId: uuid('order_id').notNull(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  reason: text('reason'),
+  refundAmount: qty('refund_amount').notNull().default(0),
+  currency: char('currency', { length: 3 }).notNull(),
+  stockDocumentId: uuid('stock_document_id'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+export const returnItems = app.table('return_items', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  returnId: uuid('return_id').notNull(),
+  orderItemId: uuid('order_item_id').notNull(),
+  qty: qty('qty').notNull(),
+  restock: boolean('restock').notNull().default(true),
+  amount: qty('amount').notNull().default(0),
+  serials: text('serials').array().notNull().default(sql`'{}'::text[]`),
 }, pk);

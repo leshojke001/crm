@@ -203,11 +203,11 @@ export interface ProductStock {
   lots: { id: string; variantId: string; warehouseId: string; lotNumber: string; manufacturedOn: string | null; expiresOn: string | null; onHand: number; unitCost?: number | null }[];
   serials: { id: string; variantId: string; warehouseId: string; serial: string }[];
 }
-export type StockDocKind = 'receipt' | 'write_off' | 'transfer' | 'count';
+export type StockDocKind = 'receipt' | 'write_off' | 'transfer' | 'count' | 'shipment' | 'return';
 export interface StockDocRow {
   id: string; kind: StockDocKind; number: number; status: 'posted' | 'canceled'; docDate: string; createdAt: string;
   warehouse: { id: string; name: string | null }; toWarehouse: { id: string; name: string | null } | null; supplier: { id: string; name: string | null } | null;
-  supplierRef: string | null; comment: string | null; currency: string | null; lineCount: number; totalQty: number; totalCost?: number | null;
+  order: { id: string; number: number | null } | null; supplierRef: string | null; comment: string | null; currency: string | null; lineCount: number; totalQty: number; totalCost?: number | null;
   createdByName: string | null; canceledAt: string | null; canceledByName: string | null;
 }
 export interface StockDoc extends StockDocRow {
@@ -219,4 +219,24 @@ export interface StockDoc extends StockDocRow {
 export interface Movement {
   id: string; at: string; qty: number; reason: string; warehouseId: string; warehouseName: string; variantId: string; sku: string; variantName: string | null;
   lotNumber: string | null; serial: string | null; document: { id: string; kind: StockDocKind; number: number } | null; by: string | null; unitCost?: number | null;
+}
+export type OrderStatus = 'new' | 'confirmed' | 'shipped' | 'completed' | 'canceled';
+export interface OrderRow {
+  id: string; number: number; status: OrderStatus; currency: string; subtotal: number; discountTotal: number; taxTotal: number; total: number; returnedTotal: number;
+  orderedAt: string; deliveryAddress: string | null; comment: string | null;
+  company: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; deal: { id: string; title: string | null } | null;
+  warehouse: { id: string; name: string | null }; ownerId: string | null; ownerName: string | null; createdByName: string | null; itemCount: number;
+  confirmedAt: string | null; shippedAt: string | null; completedAt: string | null; canceledAt: string | null; cancelReason: string | null;
+}
+export interface OrderItem {
+  id: string; lineNo: number; variantId: string; productId: string; kind: 'goods' | 'service'; tracking: Tracking; name: string; sku: string; unit: string;
+  qty: number; unitPrice: number; discountPct: number; vatRate: number | null; discountTotal: number; taxTotal: number; lineTotal: number;
+  qtyShipped: number; qtyReturned: number; onHand?: number; reserved?: number;
+}
+export interface Order extends OrderRow {
+  items: OrderItem[];
+  history: { from: string | null; to: OrderStatus; comment: string | null; at: string; by: string | null }[];
+  returns: { id: string; number: number; reason: string | null; refundAmount: number; createdAt: string; by: string | null; stockDocumentId: string | null;
+    items: { itemId: string; qty: number; restock: boolean; amount: number; serials: string[] }[] }[];
+  shipment: { id: string; number: number } | null;
 }

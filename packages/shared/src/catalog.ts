@@ -88,6 +88,8 @@ export const updateWarehouseSchema = updateOf(createWarehouseSchema).refine(nonE
 
 export const STOCK_DOCUMENT_KINDS = ['receipt', 'write_off', 'transfer', 'count'] as const;
 export type StockDocumentKind = (typeof STOCK_DOCUMENT_KINDS)[number];
+/** Shipments and returns are posted by orders. */
+export const STOCK_DOCUMENT_ALL_KINDS = [...STOCK_DOCUMENT_KINDS, 'shipment', 'return'] as const;
 const isoDate = z.iso.date();
 
 export const stockLineSchema = z.object({
@@ -117,7 +119,7 @@ export const createStockDocumentSchema = z.object({
   .refine((d) => d.lines.every((l) => (d.kind === 'count' ? l.qty >= 0 : l.qty > 0)), { message: 'qty_invalid', path: ['lines'] });
 
 export const stockDocumentListQuerySchema = z.object({
-  kind: z.enum(STOCK_DOCUMENT_KINDS).optional(),
+  kind: z.enum(STOCK_DOCUMENT_ALL_KINDS).optional(),
   warehouseId: uuidSchema.optional(),
   variantId: uuidSchema.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),

@@ -259,6 +259,36 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.waitForSelector('text=Залишок: 7 шт');
   await shot(p, '11-product-card');
 
+  // 6f. orders: new order for a company, confirm (reserve), ship a lot product, partial return
+  await p.getByRole('link', { name: 'Замовлення' }).first().click();
+  await p.waitForSelector('text=Замовлень ще немає');
+  await p.getByRole('button', { name: 'Нове замовлення' }).click();
+  await p.getByLabel(/^Компанія/).fill('Альфа');
+  await p.getByRole('option', { name: /ТОВ Альфа Трейд/ }).click();
+  await p.getByLabel(/Товар або послуга/).fill('Кава');
+  await p.getByRole('option', { name: /Кава зернова 1 кг/ }).click();
+  await p.getByLabel(/^Кількість/).fill('2');
+  await p.waitForSelector('text=900,00');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("Замовлення № 1")');
+  await p.getByRole('button', { name: 'Підтвердити' }).click();
+  await p.waitForSelector('text=Підтверджене');
+  await p.waitForSelector('text=У резерві: 2');
+  await p.getByRole('button', { name: 'Відвантажити' }).click();
+  d = p.getByRole('dialog');
+  await d.getByText('Автоматично', { exact: false }).first().waitFor({ state: 'attached' });
+  await d.getByRole('button', { name: 'Відвантажити' }).click();
+  await p.waitForSelector('text=Відвантаження № 1');
+  await p.getByRole('button', { name: 'Повернення' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel(/^Повернути/).fill('1');
+  await d.getByLabel('Причина').fill('Пошкоджена упаковка');
+  await d.getByRole('button', { name: 'Повернення' }).click();
+  await p.waitForSelector('text=Повернення № 1');
+  await shot(p, '12-order');
+  await p.getByRole('link', { name: 'Кава зернова 1 кг' }).click();
+  await p.waitForSelector('text=Залишок: 6 шт');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
