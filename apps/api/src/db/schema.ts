@@ -459,3 +459,163 @@ export const importJobs = app.table('import_jobs', {
   undoneAt: ts('undone_at'),
   undoneBy: uuid('undone_by'),
 }, pk);
+
+// ---------------------------------------------------------------- catalog & inventory (0006)
+const qty = (name: string) => numeric(name, { precision: 19, scale: 4, mode: 'number' });
+
+export const units = app.table('units', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  isFractional: boolean('is_fractional').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+}, pk);
+
+export const productCategories = app.table('product_categories', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  parentId: uuid('parent_id'),
+  name: text('name').notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+}, pk);
+
+export const products = app.table('products', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'goods' | 'service'>().notNull().default('goods'),
+  name: text('name').notNull(),
+  description: text('description'),
+  categoryId: uuid('category_id'),
+  unitId: uuid('unit_id').notNull(),
+  brand: text('brand'),
+  vatRate: numeric('vat_rate', { precision: 5, scale: 2, mode: 'number' }),
+  tracking: text('tracking').$type<'none' | 'lot' | 'serial'>().notNull().default('none'),
+  shelfLifeDays: integer('shelf_life_days'),
+  isActive: boolean('is_active').notNull().default(true),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const productVariants = app.table('product_variants', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  productId: uuid('product_id').notNull(),
+  name: text('name'),
+  sku: text('sku').notNull(),
+  barcode: text('barcode'),
+  price: qty('price').notNull().default(0),
+  costPrice: qty('cost_price'),
+  currency: char('currency', { length: 3 }).notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+  deletedAt: ts('deleted_at'),
+}, pk);
+
+export const warehouses = app.table('warehouses', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  code: text('code'),
+  branchId: uuid('branch_id'),
+  address: text('address'),
+  isDefault: boolean('is_default').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  allowNegativeStock: boolean('allow_negative_stock').notNull().default(false),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const stockLevels = app.table('stock_levels', {
+  tenantId: uuid('tenant_id').notNull(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  onHand: qty('on_hand').notNull().default(0),
+  reserved: qty('reserved').notNull().default(0),
+  minQty: qty('min_qty'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.warehouseId, t.variantId] })]);
+
+export const inventoryLots = app.table('inventory_lots', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  variantId: uuid('variant_id').notNull(),
+  lotNumber: text('lot_number').notNull(),
+  supplierId: uuid('supplier_id'),
+  manufacturedOn: date('manufactured_on'),
+  expiresOn: date('expires_on'),
+  unitCost: qty('unit_cost'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+export const stockLotLevels = app.table('stock_lot_levels', {
+  tenantId: uuid('tenant_id').notNull(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  lotId: uuid('lot_id').notNull(),
+  onHand: qty('on_hand').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.warehouseId, t.lotId] })]);
+
+export const serialNumbers = app.table('serial_numbers', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  variantId: uuid('variant_id').notNull(),
+  serial: text('serial').notNull(),
+  status: text('status').$type<'in_stock' | 'sold' | 'written_off' | 'canceled'>().notNull().default('in_stock'),
+  warehouseId: uuid('warehouse_id'),
+  unitCost: qty('unit_cost'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const stockDocuments = app.table('stock_documents', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'receipt' | 'write_off' | 'transfer' | 'count'>().notNull(),
+  number: integer('number').notNull(),
+  status: text('status').$type<'posted' | 'canceled'>().notNull().default('posted'),
+  warehouseId: uuid('warehouse_id').notNull(),
+  toWarehouseId: uuid('to_warehouse_id'),
+  supplierId: uuid('supplier_id'),
+  docDate: date('doc_date').notNull().default(sql`current_date`),
+  supplierRef: text('supplier_ref'),
+  comment: text('comment'),
+  currency: char('currency', { length: 3 }),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  canceledAt: ts('canceled_at'),
+  canceledBy: uuid('canceled_by'),
+}, pk);
+
+export const stockDocumentLines = app.table('stock_document_lines', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  documentId: uuid('document_id').notNull(),
+  lineNo: integer('line_no').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  qty: qty('qty').notNull(),
+  unitCost: qty('unit_cost'),
+  lotNumber: text('lot_number'),
+  manufacturedOn: date('manufactured_on'),
+  expiresOn: date('expires_on'),
+}, pk);
+
+export const stockMovements = app.table('stock_movements', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  warehouseId: uuid('warehouse_id').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  qty: qty('qty').notNull(),
+  reason: text('reason').$type<'receipt' | 'write_off' | 'transfer_in' | 'transfer_out' | 'count' | 'cancel' | 'sale' | 'return'>().notNull(),
+  lotId: uuid('lot_id'),
+  serialId: uuid('serial_id'),
+  unitCost: qty('unit_cost'),
+  documentId: uuid('document_id'),
+  lineId: uuid('line_id'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);

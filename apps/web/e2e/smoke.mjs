@@ -222,6 +222,43 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByRole('link', { name: 'До клієнтів' }).click();
   await p.waitForSelector('td:has-text("ТОВ Бета")');
 
+  // 6e. catalog and warehouse: product with lots, receipt from the product card, too-large write-off refused, write-off, stock on the card
+  await p.getByRole('link', { name: 'Товари' }).first().click();
+  await p.waitForSelector('text=Товарів ще немає');
+  await p.getByRole('button', { name: 'Новий товар' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва', { exact: true }).fill('Кава зернова 1 кг');
+  await d.getByLabel('Облік').selectOption('lot');
+  await d.getByLabel(/^Ціна/).fill('450');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("Кава зернова 1 кг")');
+  await p.getByRole('button', { name: 'Прихід' }).click();
+  await p.waitForSelector('text=Новий документ: Прихід');
+  await p.getByLabel(/^Кількість/).fill('10');
+  await p.getByLabel(/^Ціна закупівлі/).fill('300');
+  await p.getByRole('button', { name: 'Провести' }).click();
+  await p.waitForSelector('text=Вкажіть партію');
+  await p.getByLabel('Номер партії').fill('L-01');
+  await p.getByLabel(/^Придатний до/).fill('2030-01-31');
+  await p.getByRole('button', { name: 'Провести' }).click();
+  await p.waitForSelector('h1:has-text("Прихід № 1")');
+  await p.waitForSelector('text=3 000,00');
+  await p.getByRole('link', { name: 'Склад' }).first().click();
+  await p.getByLabel('Новий документ').selectOption('write_off');
+  await p.waitForSelector('text=Новий документ: Списання');
+  await p.getByLabel(/Товар/).fill('Кава');
+  await p.getByRole('option', { name: /Кава зернова 1 кг/ }).click();
+  await p.getByLabel(/^Кількість/).fill('15');
+  await p.getByRole('button', { name: 'Провести' }).click();
+  await p.waitForSelector('text=Рядок 1: Недостатньо залишку. (доступно: 10)');
+  await p.getByLabel(/^Кількість/).fill('3');
+  await p.getByRole('button', { name: 'Провести' }).click();
+  await p.waitForSelector('h1:has-text("Списання № 1")');
+  await p.getByRole('link', { name: /Кава зернова 1 кг/ }).click();
+  await p.waitForSelector('text=Історія руху');
+  await p.waitForSelector('text=Залишок: 7 шт');
+  await shot(p, '11-product-card');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

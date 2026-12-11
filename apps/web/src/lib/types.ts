@@ -180,3 +180,43 @@ export interface Task {
   canEdit: boolean; canDelete: boolean; createdAt: string;
 }
 export interface Reminders { reminders: Task[]; overdue: number; today: number }
+
+export interface Unit { id: string; code: string; name: string; isFractional: boolean; sortOrder: number; usage: number }
+export interface Category { id: string; name: string; parentId: string | null; sortOrder: number; productCount: number }
+export type Tracking = 'none' | 'lot' | 'serial';
+export interface VariantRow {
+  id: string; name: string | null; sku: string; barcode: string | null; price: number; currency: string; isActive: boolean;
+  costPrice?: number | null; onHand: number; reserved: number; low: boolean;
+}
+export interface ProductRow {
+  id: string; kind: 'goods' | 'service'; name: string; brand: string | null; description: string | null; vatRate: number | null; tracking: Tracking;
+  shelfLifeDays: number | null; isActive: boolean; createdAt: string; updatedAt: string; category: { id: string; name: string } | null;
+  unit: { id: string; code: string; name: string; isFractional: boolean } | null; variants: VariantRow[]; low: boolean; onHand?: number;
+}
+export interface Product extends ProductRow { currency: string | null; hasMovements: boolean; createdByName: string | null; canSeeCost: boolean }
+export interface Warehouse {
+  id: string; name: string; code: string | null; branchId: string | null; branchName: string | null; address: string | null;
+  isDefault: boolean; isActive: boolean; allowNegativeStock: boolean; positions: number;
+}
+export interface ProductStock {
+  levels: { warehouseId: string; variantId: string; onHand: number; reserved: number; minQty: number | null; low: boolean }[];
+  lots: { id: string; variantId: string; warehouseId: string; lotNumber: string; manufacturedOn: string | null; expiresOn: string | null; onHand: number; unitCost?: number | null }[];
+  serials: { id: string; variantId: string; warehouseId: string; serial: string }[];
+}
+export type StockDocKind = 'receipt' | 'write_off' | 'transfer' | 'count';
+export interface StockDocRow {
+  id: string; kind: StockDocKind; number: number; status: 'posted' | 'canceled'; docDate: string; createdAt: string;
+  warehouse: { id: string; name: string | null }; toWarehouse: { id: string; name: string | null } | null; supplier: { id: string; name: string | null } | null;
+  supplierRef: string | null; comment: string | null; currency: string | null; lineCount: number; totalQty: number; totalCost?: number | null;
+  createdByName: string | null; canceledAt: string | null; canceledByName: string | null;
+}
+export interface StockDoc extends StockDocRow {
+  lines: {
+    lineNo: number; variantId: string; productId: string; productName: string; variantName: string | null; sku: string; unit: string; qty: number; unitCost?: number | null;
+    change: number | null; lots: { lotNumber: string; expiresOn: string | null; qty: number }[]; serials: string[];
+  }[];
+}
+export interface Movement {
+  id: string; at: string; qty: number; reason: string; warehouseId: string; warehouseName: string; variantId: string; sku: string; variantName: string | null;
+  lotNumber: string | null; serial: string | null; document: { id: string; kind: StockDocKind; number: number } | null; by: string | null; unitCost?: number | null;
+}

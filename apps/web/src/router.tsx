@@ -23,6 +23,12 @@ import { DealPage } from '@/pages/deals/DealPage';
 import { DealsPage } from '@/pages/deals/DealsPage';
 import { PipelinesPage } from '@/pages/deals/PipelinesPage';
 import { TasksPage } from '@/pages/tasks/TasksPage';
+import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
+import { ProductPage } from '@/pages/catalog/ProductPage';
+import { ProductsPage } from '@/pages/catalog/ProductsPage';
+import { InventoryPage } from '@/pages/inventory/InventoryPage';
+import { StockDocumentForm } from '@/pages/inventory/StockDocumentForm';
+import { StockDocumentPage } from '@/pages/inventory/StockDocumentPage';
 import { OrganizationSettingsPage } from '@/pages/settings/OrganizationSettingsPage';
 import { ProfilePage } from '@/pages/settings/ProfilePage';
 import { TeamPage } from '@/pages/team/TeamPage';
@@ -69,6 +75,12 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/deals/pipelines', component: guarded('crm.pipeline.manage', PipelinesPage) }),
     createRoute({ getParentRoute: () => app, path: '/deals/$id', component: guarded('crm.deal.read', DealPage) }),
     createRoute({ getParentRoute: () => app, path: '/tasks', component: guarded('task.task.read', TasksPage) }),
+    createRoute({ getParentRoute: () => app, path: '/products', component: guarded('catalog.product.read', ProductsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/products/settings', component: guarded('catalog.product.manage', CatalogSettingsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/products/$id', component: guarded('catalog.product.read', ProductPage) }),
+    createRoute({ getParentRoute: () => app, path: '/inventory', component: guarded('inventory.stock.read', InventoryPage) }),
+    createRoute({ getParentRoute: () => app, path: '/inventory/new', component: guarded('inventory.document.post', StockDocumentForm) }),
+    createRoute({ getParentRoute: () => app, path: '/inventory/documents/$id', component: guarded('inventory.stock.read', StockDocumentPage) }),
     createRoute({ getParentRoute: () => app, path: '/team', component: guarded('team.member.read', TeamPage) }),
     createRoute({ getParentRoute: () => app, path: '/structure', component: guarded('org.settings.read', StructurePage) }),
     createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
