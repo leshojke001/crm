@@ -5,7 +5,7 @@ Refresh-токен передаётся только в HttpOnly-cookie `crm_rt`
 Ошибки: `{"error": {"code": "permission_denied"}, "requestId": "…"}`; у каждого ответа есть заголовок `x-request-id`.
 
 Обозначения: 🌐 — без токена; 👤 — нужен вход, организация не обязательна; 🏢 — нужен вход и выбранная организация
-(в скобках — требуемое право).
+(в скобках — требуемое право); 🔑 — API-ключ интернет-магазина в заголовке `X-Api-Key`.
 
 ## Аутентификация
 
@@ -201,6 +201,24 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 `POST /orders/:id/confirm` и `/ship` (из «нового») проверяют кредит: 409 `credit_limit_exceeded {limit, exposure}`,
 `company_blocked {reason}`, `company_overdue {overdue}`, в `details.canOverride` — можно ли повторить с `{override: true}`.
 Заказ и счёт: `contractId` (по умолчанию — действующий договор компании, `null` — без договора).
+
+## Интернет-магазины (OpenCart)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/integrations` | 🏢 (`integration.shop.manage`) | Подключённые магазины: склад, прайс-лист, ответственный, `keyPrefix`, `lastFeedAt`, `lastOrderAt`, `lastError`, `ordersCount`. |
+| GET | `/integrations/:id` | 🏢 (`integration.shop.manage`) | |
+| POST | `/integrations` | 🏢 (`integration.shop.manage`) | `{name, shopUrl?, warehouseId, priceListId?, memberId? (я)}` → + `apiKey` (показывается один раз). |
+| PATCH | `/integrations/:id` | 🏢 (`integration.shop.manage`) | + `isActive`. |
+| POST | `/integrations/:id/key` | 🏢 (`integration.shop.manage`) | Новый ключ (+ `apiKey`); старый сразу перестаёт работать. |
+| DELETE | `/integrations/:id` | 🏢 (`integration.shop.manage`) | Заказы остаются, теряют только связь с магазином. |
+| GET | `/shop/ping` | 🔑 ключ магазина | Проверка связи. |
+| GET | `/shop/feed?page=&limit= (≤5000)` | 🔑 ключ магазина | `{warehouse, priceList, total, items[{sku, name, kind, price, currency, stock (null у услуг), active}]}` по артикулу. Цена — из прайс-листа подключения (ступень «от 1» или общий %) или базовая, с ПДВ; `stock` — на складе минус резерв. |
+| POST | `/shop/orders` | 🔑 ключ магазина | `{externalId, number?, currency, customer{firstName, lastName, email, phone}, deliveryAddress?, comment?, items[{sku, name?, qty, unitPrice}]}` → `{orderId, number, created}`. Повтор с тем же `externalId` → `created: false`. Неизвестные артикулы — 400 `shop_sku_unknown {skus}`. |
+
+Ключ магазина передаётся в заголовке `X-Api-Key` (формат `andq_…`, хранится только SHA-256). Запросы магазина
+выполняются в его организации от имени ответственного сотрудника; лимит — 120 запросов в минуту. Ошибка приёма
+заказа запоминается в `lastError`. Заказ: `source` (`manual` | `opencart`), `externalNumber` — номер в магазине.
 
 ## Заказы и возвраты
 

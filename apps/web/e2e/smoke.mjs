@@ -385,6 +385,24 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByRole('tab', { name: 'Борги клієнтів' }).click();
   await p.waitForSelector('text=Нам винні');
 
+  // 6k. connect an online shop: API key shown once, the OpenCart module downloads as a zip
+  await p.getByRole('link', { name: 'Інтеграції' }).first().click();
+  await p.waitForSelector('h1:has-text("Інтеграції")');
+  await p.getByRole('button', { name: 'Підключити магазин' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва').fill('shop.example.com');
+  await d.getByLabel(/^Адреса магазину/).fill('https://shop.example.com');
+  await d.getByRole('button', { name: 'Підключити' }).click();
+  await p.waitForSelector('text=Ключ для «shop.example.com»');
+  const apiKey = await p.getByRole('dialog').getByLabel('API-ключ').inputValue();
+  if (!/^andq_/.test(apiKey)) throw new Error(`unexpected API key: ${apiKey}`);
+  await p.getByRole('button', { name: 'Я зберіг(ла) ключ' }).click();
+  await p.waitForSelector(`text=${apiKey.slice(0, 12)}…`);
+  const [download] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Завантажити модуль для OpenCart' }).click()]);
+  if (download.suggestedFilename() !== 'andq.ocmod.zip') throw new Error(`unexpected module file: ${download.suggestedFilename()}`);
+  if (SHOTS) await download.saveAs(`${SHOTS}/andq.ocmod.zip`);
+  await shot(p, '17-integrations');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

@@ -1,0 +1,7 @@
+{
+  "name": "andQ CRM",
+  "description": "Connects the shop to andQ: prices and stock come from andQ, new orders go to andQ.",
+  "version": "1.0.0",
+  "author": "andQ",
+  "link": ""
+}

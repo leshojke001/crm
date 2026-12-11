@@ -8,6 +8,7 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @crm/web...
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+COPY integrations integrations
 RUN pnpm --filter @crm/web build
 
 FROM nginx:1.29-alpine

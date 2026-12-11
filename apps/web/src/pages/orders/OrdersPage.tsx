@@ -75,7 +75,7 @@ export function OrdersPage() {
               <tbody className="divide-y divide-slate-100">
                 {list.data.items.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3"><Link to="/orders/$id" params={{ id: o.id }} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">{o.number}</Link></td>
+                    <td className="px-4 py-3"><Link to="/orders/$id" params={{ id: o.id }} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">{o.number}</Link>{o.source !== 'manual' && <div className="text-xs text-slate-500">{t(`integrations.kind_${o.source}`)}{o.externalNumber && ` #${o.externalNumber}`}</div>}</td>
                     <td className="px-4 py-3 text-slate-700">{customerName(o, t('orders.noCustomer'))}<div className="text-xs text-slate-500">{t('orders.itemsCount', { n: o.itemCount })}</div></td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-slate-600 md:table-cell">{date.format(new Date(o.orderedAt))}</td>
                     <td className="px-4 py-3"><OrderStatusBadge status={o.status} /></td>
