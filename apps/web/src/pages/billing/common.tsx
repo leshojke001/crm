@@ -54,3 +54,8 @@ export function useMoney(currency: string) {
   const fmt = new Intl.NumberFormat(i18n.language, { style: 'currency', currency, minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return (n: number) => fmt.format(n);
 }
+
+export function InvoiceStatusBadge({ status }: { status: 'issued' | 'paid' | 'canceled' }) {
+  const { t } = useTranslation();
+  return <Badge tone={status === 'paid' ? 'green' : status === 'issued' ? 'amber' : 'gray'}>{t(`billing.invoice_${status}`)}</Badge>;
+}

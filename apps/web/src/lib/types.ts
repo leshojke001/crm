@@ -1,4 +1,4 @@
-import type { BillingPeriod, Feature, PermissionCode, Scope, SubscriptionStatus } from '@crm/shared';
+import type { BillingInvoiceStatus, BillingPeriod, Feature, PlatformSettings, PermissionCode, Scope, SubscriptionStatus } from '@crm/shared';
 
 export interface Organization {
   id: string;
@@ -460,12 +460,18 @@ export interface Plan {
   isPublic: boolean; isActive: boolean; isDefault: boolean; sort: number; subscribers?: number;
 }
 export interface Subscription { status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null; plan: Plan }
+export interface BillingInvoice {
+  id: string; tenantId: string; number: string; planId: string; planName: string; period: BillingPeriod; periodFrom: string; periodTo: string;
+  amount: number; currency: string; status: BillingInvoiceStatus; issuedOn: string; dueOn: string; paidOn: string | null; note: string | null;
+  createdAt: string; organization?: string; seller?: PlatformSettings['seller'];
+}
 export interface BillingOverview {
   subscription: Subscription | null; plans: Plan[]; features: Feature[];
   usage: { members: number; maxMembers: number | null };
+  invoices: BillingInvoice[]; status: Organization['status'];
 }
 export interface PlatformOrganization {
   id: string; name: string; slug: string; status: Organization['status']; createdAt: string; members: number; ownerEmail: string | null;
   subscription: { planId: string; planName: string; status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null } | null;
 }
-export interface PlatformLogEntry { id: number; at: string; action: string; details: Record<string, unknown>; tenantId: string | null; admin: string }
+export interface PlatformLogEntry { id: number; at: string; action: string; details: Record<string, unknown>; tenantId: string | null; admin: string | null }

@@ -105,6 +105,7 @@ export function AppShell() {
             <UserMenu />
           </div>
         </header>
+        <BillingBanner />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
           <Outlet />
         </main>
@@ -179,5 +180,19 @@ function UserMenu() {
         </DM.Content>
       </DM.Portal>
     </DM.Root>
+  );
+}
+
+/** Past due: a reminder to pay; suspended: the organization is read-only until it pays. */
+function BillingBanner() {
+  const { t } = useTranslation();
+  const { me, can } = useSession();
+  const status = me?.current?.organization.status;
+  if (status !== 'past_due' && status !== 'suspended') return null;
+  return (
+    <div role="alert" className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm print:hidden sm:px-6', status === 'suspended' ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900')}>
+      <span>{t(status === 'suspended' ? 'billing.bannerSuspended' : 'billing.bannerPastDue')}</span>
+      {can('org.settings.read') && <Link to="/billing" className="font-semibold underline">{t('billing.bannerAction')}</Link>}
+    </div>
   );
 }

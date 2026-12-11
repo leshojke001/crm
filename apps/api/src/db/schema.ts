@@ -1221,8 +1221,36 @@ export const subscriptions = platform.table('subscriptions', {
 export const adminLog = platform.table('admin_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   at: ts('at').notNull().defaultNow(),
-  userId: uuid('user_id').notNull(),
+  userId: uuid('user_id'),
   tenantId: uuid('tenant_id'),
   action: text('action').notNull(),
   details: jsonb('details').notNull().default(sql`'{}'::jsonb`),
+});
+
+export const platformSettings = platform.table('settings', {
+  id: boolean('id').primaryKey().default(true),
+  data: jsonb('data').notNull(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const billingInvoices = platform.table('billing_invoices', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull(),
+  number: text('number').notNull(),
+  planId: uuid('plan_id').notNull(),
+  planName: text('plan_name').notNull(),
+  period: text('period').notNull(),
+  periodFrom: date('period_from', { mode: 'string' }).notNull(),
+  periodTo: date('period_to', { mode: 'string' }).notNull(),
+  amount: numeric('amount', { precision: 19, scale: 4, mode: 'number' }).notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  status: text('status').notNull().default('issued'),
+  issuedOn: date('issued_on', { mode: 'string' }).notNull(),
+  dueOn: date('due_on', { mode: 'string' }).notNull(),
+  paidOn: date('paid_on', { mode: 'string' }),
+  note: text('note'),
+  createdBy: uuid('created_by'),
+  paidBy: uuid('paid_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
 });

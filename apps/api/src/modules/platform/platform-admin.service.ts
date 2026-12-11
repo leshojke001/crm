@@ -19,7 +19,8 @@ export class PlatformAdminService {
     return u.flag || (!!u.verified && this.env.platformAdminEmails.includes(u.email.toLowerCase()));
   }
 
-  async log(action: string, tenantId: string | null, details: Record<string, unknown>) {
-    await this.db.tx.insert(adminLog).values({ userId: currentAuth().userId, tenantId, action, details });
+  /** Records an admin action; without a signed-in user (background checks) it is logged as the system. */
+  async log(action: string, tenantId: string | null, details: Record<string, unknown>, system = false) {
+    await this.db.tx.insert(adminLog).values({ userId: system ? null : currentAuth().userId, tenantId, action, details });
   }
 }

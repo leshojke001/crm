@@ -4,7 +4,7 @@ import { from, lastValueFrom, Observable } from 'rxjs';
 import { DatabaseService } from '../db/database.service';
 import { AccessService } from '../modules/roles/access.service';
 import { FEATURE_CODES, permissionsOfFeatures, type Feature, type PermissionCode } from '@crm/shared';
-import { FEATURE_KEY, IS_PUBLIC, MANUAL_TX, NO_TENANT, PERMISSIONS_KEY, PLATFORM_ADMIN } from './decorators';
+import { ALLOW_SUSPENDED, FEATURE_KEY, IS_PUBLIC, MANUAL_TX, NO_TENANT, PERMISSIONS_KEY, PLATFORM_ADMIN } from './decorators';
 import { PlatformAdminService } from '../modules/platform/platform-admin.service';
 import { Errors } from './errors';
 import { requestContext } from './request-context';
@@ -47,6 +47,8 @@ export class TenantInterceptor implements NestInterceptor {
           const member = await this.access.loadMember(auth.userId, auth.tenantId);
           if (!member) throw Errors.forbidden('membership_inactive');
           if (ctx) ctx.member = member;
+          if (member.tenantStatus === 'suspended' && context.switchToHttp().getRequest<{ method: string }>().method !== 'GET'
+            && !this.reflector.getAllAndOverride<boolean>(ALLOW_SUSPENDED, targets)) throw Errors.forbidden('organization_suspended');
           if (feature && !member.features.has(feature)) throw Errors.forbidden('feature_not_in_plan');
           const missing = required.filter((p) => !member.permissions.has(p));
           if (missing.length) {

@@ -3,11 +3,12 @@ import { BillingService } from './billing.service';
 import { BillingController, PlatformController } from './platform.controller';
 import { PlatformAdminService } from './platform-admin.service';
 import { PlatformService } from './platform.service';
+import { SubscriptionInvoicesService } from './subscription-invoices.service';
 
 @Global()
 @Module({
   controllers: [PlatformController, BillingController],
-  providers: [PlatformAdminService, PlatformService, BillingService],
+  providers: [PlatformAdminService, PlatformService, BillingService, SubscriptionInvoicesService],
   exports: [PlatformAdminService, BillingService],
 })
 export class PlatformModule {}

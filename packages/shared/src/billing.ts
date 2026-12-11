@@ -81,3 +81,37 @@ export const platformTenantQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
+
+// ---------------------------------------------------------------- 5.2 manual subscription invoices
+export const BILLING_INVOICE_STATUSES = ['issued', 'paid', 'canceled'] as const;
+export type BillingInvoiceStatus = (typeof BILLING_INVOICE_STATUSES)[number];
+
+/** An organization (or the platform owner for it) asks for an invoice for a plan and period. */
+export const requestBillingInvoiceSchema = z.object({
+  planId: z.uuid(),
+  period: z.enum(BILLING_PERIODS).default('month'),
+});
+
+export const payBillingInvoiceSchema = z.object({
+  paidOn: isoDate,
+  note: z.string().trim().max(300).nullable().default(null),
+});
+
+export const billingInvoiceQuerySchema = z.object({
+  status: z.enum(BILLING_INVOICE_STATUSES).optional(),
+  organizationId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+});
+
+const optText = (max: number) => z.string().trim().max(max).default('');
+export const platformSettingsSchema = z.object({
+  /** Requisites printed on subscription invoices. */
+  seller: z.object({
+    name: optText(200), code: optText(20), iban: optText(34), bank: optText(200), address: optText(300), details: optText(500),
+  }),
+  /** Days to pay an invoice. */
+  invoiceDueDays: z.number().int().min(1).max(60).default(5),
+  /** Days after the paid period before the organization becomes read-only; null = never automatically. */
+  graceDays: z.number().int().min(0).max(90).nullable().default(null),
+});
+export type PlatformSettings = z.output<typeof platformSettingsSchema>;

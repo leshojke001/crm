@@ -30,6 +30,8 @@ export interface MemberInfo {
   scopes: Map<string, Scope>;
   /** Features of the organization's plan (all when it has no plan). */
   features: Set<Feature>;
+  /** trial | active | past_due | suspended (read-only) | closed. */
+  tenantStatus: string;
 }
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();

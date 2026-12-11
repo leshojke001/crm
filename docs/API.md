@@ -415,4 +415,14 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | PUT/DELETE | `/platform/organizations/:id/subscription` | 👑 | Назначить тариф `{planId, status, period, paidUntil?}` / снять (организации снова доступно всё). |
 | GET | `/platform/log?organizationId=` | 👑 | Последние 100 действий админов платформы. |
 
-👑 — владелец платформы (`platform_admin_required`). Модуль вне тарифа: `403 feature_not_in_plan`; лимит сотрудников: `409 plan_member_limit`.
+| POST | `/billing/invoices` | 🏢 (`org.settings.update`) | Счёт за подписку `{planId, period}` → счёт с `seller`; `plan_no_yearly_price`, `plan_is_free`. Работает и в режиме «лише перегляд». |
+| GET | `/billing/invoices/:id` | 🏢 (`org.settings.read`) | Счёт для печати: `{number, planName, period, periodFrom, periodTo, amount, currency, status: issued\|paid\|canceled, issuedOn, dueOn, paidOn, organization, seller{…}}`. `GET /billing` также отдаёт `invoices[]` и `status` организации. |
+| POST | `/billing/invoices/:id/cancel` | 🏢 (`org.settings.update`) | Отменить неоплаченный (`invoice_not_open`). |
+| GET | `/platform/invoices?status=&organizationId=` · `/platform/invoices/:id` | 👑 | Счета всех организаций. |
+| POST | `/platform/organizations/:id/invoices` | 👑 | Выставить счёт организации. |
+| POST | `/platform/invoices/:id/pay` · `/cancel` | 👑 | Оплата `{paidOn, note?}` продлевает подписку до `periodTo`. |
+| PATCH | `/platform/organizations/:id` | 👑 | `{status: active\|suspended}` — режим «лише перегляд» вручную. |
+| POST | `/platform/billing/check` | 👑 | Проверка просрочек сейчас: `{pastDue, suspended}`. |
+| GET/PUT | `/platform/settings` | 👑 | `{seller{name, code, iban, bank, address, details}, invoiceDueDays, graceDays\|null}`. |
+
+👑 — владелец платформы (`platform_admin_required`). Организация в режиме «лише перегляд»: изменения → `403 organization_suspended`. Модуль вне тарифа: `403 feature_not_in_plan`; лимит сотрудников: `409 plan_member_limit`.

@@ -139,3 +139,91 @@ describe('Platform admin: plans and subscriptions', () => {
     }
   });
 });
+
+describe('Manual subscription invoices, overdue and read-only mode', () => {
+  let app: INestApplication;
+  let db: Client;
+  let admin: Session;
+  let org: Session;
+  let other: Session;
+  let planId: string;
+  const get = (path: string, who: Session) => api(app).get(`${V}${path}`).set(bearer(who));
+  const post = (path: string, body: object, who: Session) => api(app).post(`${V}${path}`).set(bearer(who)).send(body);
+  const put = (path: string, body: object, who: Session) => api(app).put(`${V}${path}`).set(bearer(who)).send(body);
+  const patch = (path: string, body: object, who: Session) => api(app).patch(`${V}${path}`).set(bearer(who)).send(body);
+  const day = (offset: number) => new Date(Date.now() + offset * 86400_000).toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    app = await bootApp();
+    db = await dbAs('owner');
+    admin = await register(app, { org: 'Billing Owner Co' });
+    await db.query('UPDATE platform.users SET is_platform_admin = true WHERE email = $1', [admin.email]);
+    org = await register(app, { org: `Payer ${uniq()}` });
+    other = await register(app, { org: `Other ${uniq()}` });
+    planId = (await post('/platform/plans', { code: uniq('pro'), name: 'Про', priceMonth: 900, priceYear: null, features: FEATURE_CODES }, admin).expect(201)).body.id;
+    await put('/platform/settings', { seller: { name: 'ФОП Власник', code: '1234567890', iban: 'UA213223130000026007233566001', bank: 'АТ Банк', address: 'Київ', details: 'Без ПДВ' }, invoiceDueDays: 3, graceDays: null }, admin).expect(200);
+  });
+  afterAll(async () => {
+    await db.query(`UPDATE platform.settings SET data = jsonb_set(data, '{graceDays}', 'null')`);
+    await db.end();
+    await app.close();
+  });
+
+  it('an organization issues an invoice for a plan; the newest unpaid one replaces the previous', async () => {
+    expect((await post('/billing/invoices', { planId, period: 'year' }, org).expect(400)).body.error.code).toBe('plan_no_yearly_price');
+    const first = (await post('/billing/invoices', { planId, period: 'month' }, org).expect(201)).body;
+    const inv = (await post('/billing/invoices', { planId, period: 'month' }, org).expect(201)).body;
+    expect(inv).toMatchObject({ status: 'issued', amount: 900, currency: 'UAH', planName: 'Про', periodFrom: day(0), dueOn: day(3), seller: { name: 'ФОП Власник', details: 'Без ПДВ' } });
+    expect(inv.number).toMatch(/^AQ-\d{4}-\d{5}$/);
+    expect((await get(`/billing/invoices/${first.id}`, org).expect(200)).body.status).toBe('canceled');
+    await get(`/billing/invoices/${inv.id}`, other).expect(404);
+    const b = (await get('/billing', org).expect(200)).body;
+    expect(b.invoices.map((i: { id: string }) => i.id)).toEqual([inv.id, first.id]);
+    await post('/platform/invoices/' + inv.id + '/pay', { paidOn: day(0) }, org).expect(403);
+  });
+
+  it('the platform owner marks it paid: the subscription runs to the end of the invoiced period', async () => {
+    const [inv] = (await get(`/platform/invoices?organizationId=${org.tenantId}&status=issued`, admin).expect(200)).body;
+    const paid = (await post(`/platform/invoices/${inv.id}/pay`, { paidOn: day(0), note: 'п/д 15' }, admin).expect(200)).body;
+    expect(paid).toMatchObject({ status: 'paid', paidOn: day(0), note: 'п/д 15' });
+    expect((await post(`/platform/invoices/${inv.id}/cancel`, {}, admin).expect(409)).body.error.code).toBe('invoice_not_open');
+    const b = (await get('/billing', org).expect(200)).body;
+    expect(b.subscription).toMatchObject({ status: 'active', paidUntil: inv.periodTo, plan: { id: planId } });
+    expect(b.status).toBe('active');
+    // The next invoice continues right after the paid period.
+    const next = (await post('/billing/invoices', { planId, period: 'month' }, org).expect(201)).body;
+    const after = new Date(Date.parse(`${inv.periodTo}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+    expect(next.periodFrom).toBe(after);
+    await post(`/billing/invoices/${next.id}/cancel`, {}, org).expect(200);
+  });
+
+  it('an unpaid period makes the subscription past due, then read-only after the grace period; paying restores it', async () => {
+    await put(`/platform/organizations/${org.tenantId}/subscription`, { planId, status: 'active', period: 'month', paidUntil: day(-2) }, admin).expect(200);
+    const r1 = (await post('/platform/billing/check', {}, admin).expect(200)).body;
+    expect(r1.pastDue).toBeGreaterThanOrEqual(1);
+    expect((await get('/billing', org).expect(200)).body).toMatchObject({ status: 'past_due', subscription: { status: 'past_due' } });
+    await post('/companies', { name: 'Ще можна' }, org).expect(201);
+
+    await put('/platform/settings', { seller: { name: 'ФОП Власник' }, invoiceDueDays: 3, graceDays: 1 }, admin).expect(200);
+    const r2 = (await post('/platform/billing/check', {}, admin).expect(200)).body;
+    expect(r2.suspended).toBeGreaterThanOrEqual(1);
+    expect((await get('/me', org).expect(200)).body.current.organization.status).toBe('suspended');
+    expect((await post('/companies', { name: 'Не можна' }, org).expect(403)).body.error.code).toBe('organization_suspended');
+    await get('/companies', org).expect(200);
+
+    const inv = (await post('/billing/invoices', { planId, period: 'month' }, org).expect(201)).body;
+    expect(inv.periodFrom).toBe(day(0));
+    await post(`/platform/invoices/${inv.id}/pay`, { paidOn: day(0) }, admin).expect(200);
+    expect((await get('/billing', org).expect(200)).body).toMatchObject({ status: 'active', subscription: { status: 'active', paidUntil: inv.periodTo } });
+    await post('/companies', { name: 'Знову можна' }, org).expect(201);
+  });
+
+  it('the platform owner can suspend and resume an organization by hand', async () => {
+    await patch(`/platform/organizations/${other.tenantId}`, { status: 'suspended' }, admin).expect(200);
+    expect((await post('/companies', { name: 'ТОВ Інша' }, other).expect(403)).body.error.code).toBe('organization_suspended');
+    await patch(`/platform/organizations/${other.tenantId}`, { status: 'active' }, admin).expect(200);
+    await post('/companies', { name: 'ТОВ Інша' }, other).expect(201);
+    const log = (await get(`/platform/log?organizationId=${other.tenantId}`, admin).expect(200)).body;
+    expect(log.map((l: { action: string }) => l.action)).toEqual(['organization.resumed', 'organization.suspended']);
+  });
+});

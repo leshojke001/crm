@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { FEATURE_CODES, isScoped, PERMISSION_CODES, permissionsOfFeatures, scopeRank, type Feature, type Scope } from '@crm/shared';
 import { DatabaseService } from '../../db/database.service';
-import { memberRoles, members, plans, rolePermissions, roles, subscriptions } from '../../db/schema';
+import { memberRoles, members, plans, rolePermissions, roles, subscriptions, tenants } from '../../db/schema';
 import type { MemberInfo } from '../../common/request-context';
 import { Errors } from '../../common/errors';
 
@@ -47,7 +47,13 @@ export class AccessService {
       permissions: new Set(grants.keys()),
       scopes: new Map([...grants].filter(([c]) => isScoped(c))),
       features,
+      tenantStatus: await this.tenantStatus(tenantId),
     };
+  }
+
+  async tenantStatus(tenantId: string): Promise<string> {
+    const [t] = await this.db.tx.select({ status: tenants.status }).from(tenants).where(eq(tenants.id, tenantId));
+    return t?.status ?? 'active';
   }
 
   /** Features of the organization's plan; an organization without a subscription has all of them. */
