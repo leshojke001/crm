@@ -122,7 +122,7 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   );
 }
 
-export function ContactDialog({ item, companyId, onClose }: { item: Contact | null; companyId?: string; onClose: () => void }) {
+export function ContactDialog({ item, companyId, phone, onClose }: { item: Contact | null; companyId?: string; phone?: string; onClose: () => void }) {
   const { t } = useTranslation();
   const { me } = useSession();
   const fields = useFields('contact');
@@ -130,7 +130,7 @@ export function ContactDialog({ item, companyId, onClose }: { item: Contact | nu
   const qc = useQueryClient();
   const after = useAfterSave('contacts', onClose);
   const [v, setV] = useState({
-    lastName: item?.lastName ?? '', firstName: item?.firstName ?? '', middleName: item?.middleName ?? '', email: item?.email ?? '', phone: item?.phone ?? '',
+    lastName: item?.lastName ?? '', firstName: item?.firstName ?? '', middleName: item?.middleName ?? '', email: item?.email ?? '', phone: item?.phone ?? phone ?? '',
     position: item?.position ?? '', birthday: item?.birthday ?? '', description: item?.description ?? '', consentMarketing: item?.consentMarketing ?? false,
     ownerId: item ? item.ownerId ?? '' : me?.current?.memberId ?? '', companyRole: '',
   });

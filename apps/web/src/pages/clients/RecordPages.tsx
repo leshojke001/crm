@@ -20,6 +20,7 @@ import { Timeline } from './Timeline';
 import { DealsSection } from '../deals/common';
 import { TasksSection } from '../tasks/common';
 import { OrdersSection } from '../orders/common';
+import { CallButton } from '../telephony/common';
 
 function useRecord<T>(kind: 'companies' | 'contacts') {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -99,7 +100,7 @@ export function CompanyPage() {
             <dl className="divide-y divide-slate-50">
               {c.legalName && <InfoRow label={t('clients.legalName')}>{c.legalName}</InfoRow>}
               {c.taxId && <InfoRow label={t('clients.taxId')}><span className="font-mono">{c.taxId}</span></InfoRow>}
-              {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}</InfoRow>}
+              {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}<CallButton phone={c.phone} companyId={c.id} /></InfoRow>}
               {c.email && <InfoRow label={t('clients.email')}>{link(`mailto:${c.email}`, c.email)}</InfoRow>}
               {c.website && <InfoRow label={t('clients.website')}>{link(c.website)}</InfoRow>}
               {c.industry && <InfoRow label={t('clients.industry')}>{c.industry}</InfoRow>}
@@ -222,7 +223,7 @@ export function ContactPage() {
         <div className="space-y-6 lg:col-span-2">
         <Card className="h-fit p-5">
           <dl className="divide-y divide-slate-50">
-            {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}</InfoRow>}
+            {c.phone && <InfoRow label={t('clients.phone')}>{link(`tel:${c.phone.replace(/[^\d+]/g, '')}`, c.phone)}<CallButton phone={c.phone} contactId={c.id} /></InfoRow>}
             {c.email && <InfoRow label={t('clients.email')}>{link(`mailto:${c.email}`, c.email)}</InfoRow>}
             {!!c.companies.length && (
               <InfoRow label={t('clients.worksAt')}>

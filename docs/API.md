@@ -270,6 +270,23 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | POST | `/shipments/:id/refresh` | 🏢 (`sales.order.read`) | Запросить статус сейчас. |
 | POST | `/shipments/:id/cancel` | 🏢 (`sales.order.ship`) | Удалить ещё не отправленную ТТН (`shipment_not_cancelable`). |
 
+## Телефония (Binotel, Ringostat)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/telephony/providers` | 🏢 (`integration.telephony.manage`) | Подключённые АТС (без ключей): `isActive`, `missedTasks`, `projectId`, `webhookUrl` — секретный адрес для уведомлений АТС. |
+| PUT | `/telephony/providers` | 🏢 (`integration.telephony.manage`) | `{kind: 'binotel', key?, secret?, isActive, missedTasks}` или `{kind: 'ringostat', authKey?, projectId?, isActive, missedTasks}`; пустой ключ — оставить прежний. Ключ Binotel проверяется сразу (`pbx_key_required`, `pbx_key_invalid`, `pbx_unreachable`, `project_id_invalid`). |
+| DELETE | `/telephony/providers/:kind` | 🏢 (`integration.telephony.manage`) | Журнал звонков остаётся. |
+| GET | `/telephony/extensions` | 🏢 (`integration.telephony.manage`) | Активные сотрудники и их внутренние номера. |
+| PUT | `/telephony/extensions` | 🏢 (`integration.telephony.manage`) | `{items: [{memberId, extension \| null}]}` (`extension_duplicate`). |
+| GET | `/telephony/available` | 🏢 | `{providers: [...], extension}` — подключена ли телефония и номер текущего сотрудника. |
+| GET | `/calls?status=&direction=&memberId=&q=&page=&limit=` | 🏢 (`crm.client.read`) | Журнал звонков: `{id, provider, direction, status: ringing\|answered\|missed\|no_answer, phone, member, contact, company, startedAt, waitSec, talkSec, hasRecording, taskId}`. |
+| GET | `/calls/ringing` | 🏢 (`crm.client.read`) | Входящие, которые звонят сейчас на линии сотрудника или без линии (для всплывающей карточки). |
+| POST | `/calls` | 🏢 (`crm.client.read`) | `{phone, contactId?, companyId?}` — звонок через АТС: сначала сотруднику, потом клиенту (`pbx_not_connected`, `extension_not_set`, `pbx_rejected`). |
+| GET | `/calls/:id` | 🏢 (`crm.client.read`) | |
+| GET | `/calls/:id/recording` | 🏢 (`crm.client.read`) | `{url}` — ссылка на запись (у Binotel временная, запрашивается сейчас); `recording_not_found`. |
+| POST | `/telephony/webhook/:token` | 🌐 | Уведомления АТС. Binotel: form-поля `requestType` (`receivedTheCall`, `answeredTheCall`, `apiCallCompleted` с `callDetails[…]`). Ringostat: JSON `{event: start\|end, call_id: $cdr_id, type: $call_type, caller: $caller, callee: $dst, status: $disposition, duration: $billsec, record: $recording_wav, employee: $staffid, date: $calldate}`. Неизвестный токен — 404. |
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

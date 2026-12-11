@@ -24,6 +24,7 @@ import { ContractsModule } from './modules/contracts/contracts.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { ShippingModule } from './modules/shipping/shipping.module';
+import { TelephonyModule } from './modules/telephony/telephony.module';
 import { WebhooksModule } from './modules/webhooks/webhooks.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
@@ -52,6 +53,7 @@ import { UsersModule } from './modules/users/users.module';
     WebhooksModule,
     PaymentsModule,
     ShippingModule,
+    TelephonyModule,
     DashboardModule,
     OpenApiModule,
     MembersModule,

@@ -35,6 +35,8 @@ const envSchema = z
     MONOBANK_API_URL: z.string().url().default('https://api.monobank.ua'),
     NOVAPOSHTA_API_URL: z.string().url().default('https://api.novaposhta.ua/v2.0/json/'),
     UKRPOSHTA_API_URL: z.string().url().default('https://www.ukrposhta.ua/'),
+    BINOTEL_API_URL: z.string().url().default('https://api.binotel.com/api/4.0/'),
+    RINGOSTAT_API_URL: z.string().url().default('https://api.ringostat.net/'),
     /** Background jobs in this process (webhook delivery, parcel tracking). Turn off on extra API replicas if you run a separate worker. */
     WORKER_ENABLED: bool.default(true),
     /** Webhooks to private / local addresses (development only; refused in production). */
