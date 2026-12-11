@@ -253,19 +253,19 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | POST | `/payments/monobank/callback/:id` | 🌐 подпись monobank | Тело как прислал банк, заголовок `X-Sign`. |
 | GET | `/payments/return` | 🌐 | Страница «Дякуємо» после оплаты. |
 
-## Доставка (Нова пошта)
+## Доставка (Нова пошта, Укрпошта)
 
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | GET | `/shipping-carriers` | 🏢 (`integration.carrier.manage`) | Подключённые службы (без ключа): отправитель, город и отделение отправки, `ready`. |
-| PUT | `/shipping-carriers` | 🏢 (`integration.carrier.manage`) | `{kind: 'novaposhta', apiKey?, isActive, senderRef?, contactRef?, senderPhone?, city?: {ref, name}, warehouse?: {ref, name}, defaultPayer, defaultDescription?, defaultWeight?}`; пустой ключ — оставить прежний. Новый ключ проверяется сразу (`carrier_key_invalid`, `carrier_unreachable`, `carrier_no_sender`). |
+| PUT | `/shipping-carriers` | 🏢 (`integration.carrier.manage`) | `{kind: 'novaposhta', apiKey?, isActive, senderRef?, contactRef?, senderPhone?, city?: {ref, name}, warehouse?: {ref, name}, defaultPayer, defaultDescription?, defaultWeight?}` или `{kind: 'ukrposhta', bearerEcom?, counterpartyToken?, bearerTracking?, senderUuid?, isActive, defaultPayer, …}`; пустой ключ/токен — оставить прежний. Новые ключи проверяются сразу (`carrier_key_required`, `carrier_key_invalid`, `carrier_unreachable`, `carrier_no_sender`). |
 | DELETE | `/shipping-carriers/:kind` | 🏢 (`integration.carrier.manage`) | |
 | GET | `/shipping-carriers/novaposhta/senders` | 🏢 (`integration.carrier.manage`) | Отправители кабинета и их контактные лица. |
 | GET | `/shipping-carriers/available` | 🏢 (`sales.order.read`) | Готовые к работе службы и значения по умолчанию. |
 | GET | `/shipping/novaposhta/cities?q=` | 🏢 (`sales.order.ship` или `integration.carrier.manage`) | Поиск города: `[{ref, name, hint}]`. |
 | GET | `/shipping/novaposhta/warehouses?cityRef=&q=` | то же | Отделения и поштоматы: `[{ref, name, number, postomat}]`. |
 | GET | `/orders/:id/shipments` | 🏢 (`sales.order.read`) | Накладные заказа. |
-| POST | `/orders/:id/shipments` | 🏢 (`sales.order.ship`) | `{lastName, firstName, middleName?, phone, city: {ref, name}, warehouse: {ref, name, postomat}, payer: 'sender'\|'recipient', weight, seats?, declaredValue?, codAmount?, description, length?, width?, height?}` → накладная (`number`, `deliveryCost`, `estimatedDelivery`, `trackingUrl`). `carrier_not_configured`, `carrier_rejected` (+ текст НП в `details.detail`). |
+| POST | `/orders/:id/shipments` | 🏢 (`sales.order.ship`) | `{carrier: 'novaposhta'\|'ukrposhta', lastName, firstName, middleName?, phone, city: {ref, name}, warehouse: {ref, name, postomat}` (Нова пошта) или `postcode, cityName?, length` (Укрпошта)`, payer: 'sender'\|'recipient', weight, seats?, declaredValue?, codAmount?, description, length?, width?, height?}` → накладная (`number`, `deliveryCost`, `estimatedDelivery`, `trackingUrl`). `carrier_not_configured`, `carrier_rejected` (+ текст НП в `details.detail`). |
 | GET | `/shipments/:id` | 🏢 (`sales.order.read`) | |
 | POST | `/shipments/:id/refresh` | 🏢 (`sales.order.read`) | Запросить статус сейчас. |
 | POST | `/shipments/:id/cancel` | 🏢 (`sales.order.ship`) | Удалить ещё не отправленную ТТН (`shipment_not_cancelable`). |

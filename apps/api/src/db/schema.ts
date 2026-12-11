@@ -935,7 +935,9 @@ export const onlinePaymentRefs = platform.table('online_payment_refs', {
 });
 
 // ---------------------------------------------------------------- delivery services (0014)
-export interface NovaPoshtaSettings {
+export interface CarrierSettings {
+  /** Ukrposhta: the sender client. */
+  senderUuid?: string;
   senderRef?: string; senderName?: string; contactRef?: string; contactName?: string; senderPhone?: string;
   city?: { ref: string; name: string }; warehouse?: { ref: string; name: string };
   defaultPayer?: 'sender' | 'recipient'; defaultDescription?: string | null; defaultWeight?: number;
@@ -943,10 +945,10 @@ export interface NovaPoshtaSettings {
 export const shippingCarriers = app.table('shipping_carriers', {
   tenantId: uuid('tenant_id').notNull(),
   id: uuid('id').notNull().defaultRandom(),
-  kind: text('kind').$type<'novaposhta'>().notNull(),
+  kind: text('kind').$type<'novaposhta' | 'ukrposhta'>().notNull(),
   isActive: boolean('is_active').notNull().default(true),
   secretEnc: bytea('secret_enc').notNull(),
-  settings: jsonb('settings').$type<NovaPoshtaSettings>().notNull().default({}),
+  settings: jsonb('settings').$type<CarrierSettings>().notNull().default({}),
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -960,7 +962,7 @@ export const shipments = app.table('shipments', {
   tenantId: uuid('tenant_id').notNull(),
   id: uuid('id').notNull().defaultRandom(),
   orderId: uuid('order_id').notNull(),
-  carrier: text('carrier').$type<'novaposhta'>().notNull(),
+  carrier: text('carrier').$type<'novaposhta' | 'ukrposhta'>().notNull(),
   trackingNumber: text('tracking_number').notNull(),
   externalRef: text('external_ref'),
   status: text('status').$type<'created' | 'in_transit' | 'arrived' | 'delivered' | 'returning' | 'returned' | 'canceled'>().notNull().default('created'),

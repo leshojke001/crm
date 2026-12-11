@@ -1,18 +1,22 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnApplicationShutdown } from '@nestjs/common';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { FINAL_SHIPMENT_STATUSES, normalizeUaPhone, trackingUrl, type carrierSchema, type createShipmentSchema, type ShipmentStatus } from '@crm/shared';
+import { FINAL_SHIPMENT_STATUSES, normalizeUaPhone, trackingUrl, type CarrierKind, type carrierSchema, type createShipmentSchema, type ShipmentStatus } from '@crm/shared';
 import { SecretBox } from '../../common/crypto';
 import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { ENV, type Env } from '../../config/env';
 import { DatabaseService } from '../../db/database.service';
-import { orders, shipments, shipmentTracking, shippingCarriers, type NovaPoshtaSettings } from '../../db/schema';
+import { orders, shipments, shipmentTracking, shippingCarriers, type CarrierSettings } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { NovaPoshtaClient, NovaPoshtaError } from './novaposhta';
+import { UkrposhtaClient, UkrposhtaError, type UkrposhtaKeys } from './ukrposhta';
 
 type Carrier = typeof shippingCarriers.$inferSelect;
 type Shipment = typeof shipments.$inferSelect;
+type CarrierInput = z.output<typeof carrierSchema>;
+/** A status as the carrier reported it. */
+interface Track { number: string; code: string; text: string | null; status: ShipmentStatus | null; estimated: string | null; receivedAt: Date | null; cost: number | null; raw: Record<string, unknown> }
 const HOUR = 3_600_000;
 /** First status check after the delivery note is made, then every few hours. */
 const FIRST_CHECK_MS = HOUR;
@@ -58,20 +62,33 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
     return rows.map((c) => this.carrierView(c));
   }
 
-  async saveCarrier(input: z.output<typeof carrierSchema>) {
+  async saveCarrier(input: CarrierInput) {
     const tx = this.db.tx;
     const me = currentMember();
     const [existing] = await tx.select().from(shippingCarriers).where(eq(shippingCarriers.kind, input.kind));
+    const prev = existing?.settings ?? {};
+    const base: CarrierSettings = {
+      ...prev, defaultPayer: input.defaultPayer, defaultDescription: input.defaultDescription ?? null, ...(input.defaultWeight && { defaultWeight: input.defaultWeight }),
+    };
+    const { settings, secret } = input.kind === 'novaposhta'
+      ? await this.novaPoshtaSettings(input, existing, base)
+      : await this.ukrposhtaSettings(input, existing, base);
+    const values = { isActive: input.isActive, settings, ...(secret && { secretEnc: this.box.seal(secret) }) };
+    let row: Carrier;
+    if (existing) [row] = (await tx.update(shippingCarriers).set(values).where(eq(shippingCarriers.id, existing.id)).returning()) as [Carrier];
+    else [row] = (await tx.insert(shippingCarriers).values({ ...values, secretEnc: this.box.seal(secret!), tenantId: me.tenantId, kind: input.kind, createdBy: me.id }).returning()) as [Carrier];
+    await this.audit.record({ action: 'shipping_carrier.saved', entityType: 'shipping_carrier', changes: { kind: input.kind, isActive: input.isActive, ...(secret && { keys: 'changed' }) } });
+    return this.carrierView(row);
+  }
+
+  /** A new key, or another sender: checked with Nova Poshta, which also gives the sender's contact person. */
+  private async novaPoshtaSettings(input: Extract<CarrierInput, { kind: 'novaposhta' }>, existing: Carrier | undefined, settings: CarrierSettings) {
     if (!existing && !input.apiKey) throw Errors.badRequest('carrier_key_required');
     const key = input.apiKey || this.box.open(existing!.secretEnc);
     const prev = existing?.settings ?? {};
-    const settings: NovaPoshtaSettings = {
-      ...prev,
-      ...(input.city && { city: input.city }), ...(input.warehouse && { warehouse: input.warehouse }),
-      defaultPayer: input.defaultPayer, defaultDescription: input.defaultDescription ?? null, ...(input.defaultWeight && { defaultWeight: input.defaultWeight }),
-    };
+    if (input.city) settings.city = input.city;
+    if (input.warehouse) settings.warehouse = input.warehouse;
     if (input.city && !input.warehouse && prev.city?.ref !== input.city.ref) delete settings.warehouse;
-    // a new key, or another sender: check it with the carrier and take the sender's contact person
     if (input.apiKey || !prev.senderRef || (input.senderRef && input.senderRef !== prev.senderRef) || (input.contactRef && input.contactRef !== prev.contactRef)) {
       const senders = await this.np(key).senders().catch((e: unknown) => { throw this.carrierError(e); });
       const sender = senders.find((s) => s.ref === (input.senderRef ?? prev.senderRef)) ?? senders[0];
@@ -81,16 +98,28 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
       Object.assign(settings, { senderRef: sender.ref, senderName: sender.name, contactRef: contact.ref, contactName: contact.name });
       settings.senderPhone = input.senderPhone ?? normalizeUaPhone(contact.phone) ?? prev.senderPhone;
     } else if (input.senderPhone) settings.senderPhone = input.senderPhone;
-
-    const values = { isActive: input.isActive, settings, ...(input.apiKey && { secretEnc: this.box.seal(input.apiKey) }) };
-    let row: Carrier;
-    if (existing) [row] = (await tx.update(shippingCarriers).set(values).where(eq(shippingCarriers.id, existing.id)).returning()) as [Carrier];
-    else [row] = (await tx.insert(shippingCarriers).values({ ...values, secretEnc: this.box.seal(key), tenantId: me.tenantId, kind: input.kind, createdBy: me.id }).returning()) as [Carrier];
-    await this.audit.record({ action: 'shipping_carrier.saved', entityType: 'shipping_carrier', changes: { kind: input.kind, isActive: input.isActive, ...(input.apiKey && { apiKey: 'changed' }) } });
-    return this.carrierView(row);
+    return { settings, secret: input.apiKey || null };
   }
 
-  async removeCarrier(kind: 'novaposhta') {
+  /** Three tokens from Ukrposhta and the sender's UUID; the sender is looked up to check the eCom tokens. */
+  private async ukrposhtaSettings(input: Extract<CarrierInput, { kind: 'ukrposhta' }>, existing: Carrier | undefined, settings: CarrierSettings) {
+    const prev = existing ? this.upKeys(existing) : null;
+    const keys: UkrposhtaKeys = {
+      bearerEcom: input.bearerEcom || prev?.bearerEcom || '', counterpartyToken: input.counterpartyToken || prev?.counterpartyToken || '',
+      bearerTracking: input.bearerTracking || prev?.bearerTracking || '',
+    };
+    if (!keys.bearerEcom || !keys.counterpartyToken || !keys.bearerTracking) throw Errors.badRequest('carrier_key_required');
+    const senderUuid = input.senderUuid ?? settings.senderUuid;
+    if (!senderUuid) throw Errors.badRequest('carrier_no_sender');
+    const changed = Boolean(input.bearerEcom || input.counterpartyToken || input.bearerTracking);
+    if (changed || senderUuid !== settings.senderUuid) {
+      const sender = await this.up(keys).client(senderUuid).catch((e: unknown) => { throw this.carrierError(e, 'carrier_no_sender'); });
+      Object.assign(settings, { senderUuid, senderName: sender.name });
+    }
+    return { settings, secret: changed ? JSON.stringify(keys) : null };
+  }
+
+  async removeCarrier(kind: CarrierKind) {
     const [c] = await this.db.tx.delete(shippingCarriers).where(eq(shippingCarriers.kind, kind)).returning();
     if (!c) throw Errors.notFound('carrier_not_found');
     await this.audit.record({ action: 'shipping_carrier.deleted', entityType: 'shipping_carrier', changes: { kind } });
@@ -115,7 +144,7 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
   /** Whether delivery notes can be made (for the order page; no secrets). */
   async available() {
     const rows = await this.db.tx.select().from(shippingCarriers).where(eq(shippingCarriers.isActive, true));
-    return rows.filter((c) => this.ready(c.settings)).map((c) => ({
+    return rows.filter((c) => this.ready(c)).map((c) => ({
       kind: c.kind, defaultPayer: c.settings.defaultPayer ?? 'recipient', defaultDescription: c.settings.defaultDescription ?? null, defaultWeight: c.settings.defaultWeight ?? null,
     }));
   }
@@ -137,21 +166,13 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
     const me = currentMember();
     const o = await this.order(orderId);
     if (o.status === 'canceled') throw Errors.conflict('order_status_invalid');
-    const c = await this.carrier(true);
-    const st = c.settings;
-    const np = this.np(this.box.open(c.secretEnc));
+    const c = await this.carrier(true, input.carrier);
     const declaredValue = input.declaredValue ?? Math.max(0, Math.round((o.total - o.returnedTotal) * 100) / 100);
-    const recipient = { lastName: input.lastName, firstName: input.firstName, middleName: input.middleName ?? null, phone: input.phone, city: input.city, warehouse: input.warehouse };
-    const doc = await (async () => {
-      const r = await np.recipient(recipient);
-      return np.createDocument({
-        payer: input.payer, date: new Date(), weight: input.weight, seats: input.seats, declaredValue, description: input.description, orderNumber: String(o.number),
-        sender: { ref: st.senderRef!, contactRef: st.contactRef!, phone: st.senderPhone!, cityRef: st.city!.ref, warehouseRef: st.warehouse!.ref },
-        recipient: { ...r, phone: input.phone, cityRef: input.city.ref, warehouseRef: input.warehouse.ref, postomat: input.warehouse.postomat },
-        codAmount: input.codAmount,
-        size: input.length && input.width && input.height ? { length: input.length, width: input.width, height: input.height } : undefined,
-      });
-    })().catch((e: unknown) => { throw this.carrierError(e); });
+    const name = { lastName: input.lastName, firstName: input.firstName, middleName: input.middleName ?? null, phone: input.phone };
+    const recipient = c.kind === 'novaposhta'
+      ? { ...name, city: input.city!, warehouse: input.warehouse! }
+      : { ...name, city: { ref: input.postcode!, name: input.cityName ?? input.postcode! }, warehouse: { ref: input.postcode!, name: input.postcode! } };
+    const doc = await this.makeDocument(c, input, recipient, declaredValue, String(o.number)).catch((e: unknown) => { throw this.carrierError(e); });
 
     try {
       const [s] = await tx.insert(shipments).values({
@@ -163,7 +184,7 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
       return this.view(s!);
     } catch (e) {
       // do not leave a delivery note with the carrier that andQ does not know about
-      await np.deleteDocument(doc.ref).catch(() => undefined);
+      await this.adapter(c).remove(doc.ref).catch(() => undefined);
       throw e;
     }
   }
@@ -174,7 +195,7 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
     const s = await this.find(id, true);
     if (s.status !== 'created') throw Errors.conflict('shipment_not_cancelable');
     const c = await this.carrier(false, s.carrier);
-    if (s.externalRef) await this.np(this.box.open(c.secretEnc)).deleteDocument(s.externalRef).catch((e: unknown) => { throw this.carrierError(e); });
+    if (s.externalRef) await this.adapter(c).remove(s.externalRef).catch((e: unknown) => { throw this.carrierError(e); });
     const [after] = await tx.update(shipments).set({ status: 'canceled', statusText: null }).where(eq(shipments.id, id)).returning();
     await tx.delete(shipmentTracking).where(eq(shipmentTracking.shipmentId, id));
     await this.audit.record({ action: 'shipment.canceled', entityType: 'shipment', entityId: id, changes: { number: s.trackingNumber } });
@@ -185,7 +206,7 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
   async refresh(id: string) {
     const s = await this.find(id, true);
     const c = await this.carrier(false, s.carrier);
-    const [t] = await this.np(this.box.open(c.secretEnc)).track([{ number: s.trackingNumber, phone: c.settings.senderPhone }]).catch((e: unknown) => { throw this.carrierError(e); });
+    const [t] = await this.adapter(c).track([s]).catch((e: unknown) => { throw this.carrierError(e); });
     const after = t ? await this.applyStatus(s, t) : s;
     return this.view(after);
   }
@@ -217,36 +238,36 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
   }
 
   private async trackTenant(tenantId: string, ids: string[]) {
-    const job = await this.db.transaction({ tenantId }, async (tx) => {
+    const jobs = await this.db.transaction({ tenantId }, async (tx) => {
       const rows = await tx.select().from(shipments).where(inArray(shipments.id, ids));
-      const [c] = await tx.select().from(shippingCarriers).where(eq(shippingCarriers.kind, 'novaposhta'));
-      const stale = rows.filter((s) => FINAL_SHIPMENT_STATUSES.includes(s.status) || s.createdAt.getTime() < Date.now() - TRACK_DAYS * 24 * HOUR);
-      const gone = ids.filter((id) => !rows.some((s) => s.id === id));
-      if (!c || !c.isActive) gone.push(...rows.map((s) => s.id)); // no account: nothing to ask; tracking resumes on "refresh"
-      else gone.push(...stale.map((s) => s.id));
-      if (gone.length) await tx.delete(shipmentTracking).where(inArray(shipmentTracking.shipmentId, gone));
-      const live = rows.filter((s) => !gone.includes(s.id));
-      return live.length && c ? { live, key: this.box.open(c.secretEnc), phone: c.settings.senderPhone } : null;
+      const carriers = await tx.select().from(shippingCarriers).where(eq(shippingCarriers.isActive, true));
+      const old = Date.now() - TRACK_DAYS * 24 * HOUR;
+      // no account (tracking resumes on "refresh"), finished or too old: stop following
+      const stop = [...ids.filter((id) => !rows.some((s) => s.id === id)),
+        ...rows.filter((s) => !carriers.some((c) => c.kind === s.carrier) || FINAL_SHIPMENT_STATUSES.includes(s.status) || s.createdAt.getTime() < old).map((s) => s.id)];
+      if (stop.length) await tx.delete(shipmentTracking).where(inArray(shipmentTracking.shipmentId, stop));
+      return carriers.map((c) => ({ c, live: rows.filter((s) => s.carrier === c.kind && !stop.includes(s.id)) })).filter((j) => j.live.length);
     });
-    if (!job) return;
-    let found: Awaited<ReturnType<NovaPoshtaClient['track']>>;
-    try {
-      found = await this.np(job.key).track(job.live.map((s) => ({ number: s.trackingNumber, phone: job.phone })));
-    } catch (e) {
-      await this.db.transaction({ tenantId }, (tx) => tx.update(shipmentTracking).set({ dueAt: new Date(Date.now() + RETRY_MS) }).where(inArray(shipmentTracking.shipmentId, job.live.map((s) => s.id))));
-      throw e;
-    }
-    await this.db.transaction({ tenantId }, async () => {
-      for (const s of job.live) {
-        const t = found.find((x) => x.number === s.trackingNumber);
-        if (t) await this.applyStatus(s, t, tenantId);
-        else await this.db.tx.update(shipmentTracking).set({ dueAt: new Date(Date.now() + CHECK_EVERY_MS) }).where(eq(shipmentTracking.shipmentId, s.id));
+    for (const { c, live } of jobs) {
+      let found: Track[];
+      try {
+        found = await this.adapter(c).track(live);
+      } catch (e) {
+        await this.db.transaction({ tenantId }, (tx) => tx.update(shipmentTracking).set({ dueAt: new Date(Date.now() + RETRY_MS) }).where(inArray(shipmentTracking.shipmentId, live.map((s) => s.id))));
+        throw e;
       }
-    });
+      await this.db.transaction({ tenantId }, async () => {
+        for (const s of live) {
+          const t = found.find((x) => x.number === s.trackingNumber);
+          if (t) await this.applyStatus(s, t, tenantId);
+          else await this.db.tx.update(shipmentTracking).set({ dueAt: new Date(Date.now() + CHECK_EVERY_MS) }).where(eq(shipmentTracking.shipmentId, s.id));
+        }
+      });
+    }
   }
 
   /** Records a status from the carrier; a change goes to the audit log (and webhooks). */
-  private async applyStatus(s: Shipment, t: Awaited<ReturnType<NovaPoshtaClient['track']>>[number], tenantId?: string) {
+  private async applyStatus(s: Shipment, t: Track, tenantId?: string) {
     const tx = this.db.tx;
     const status: ShipmentStatus = t.status ?? s.status;
     const set: Partial<Shipment> = {
@@ -284,31 +305,71 @@ export class ShippingService implements OnApplicationBootstrap, OnApplicationShu
     return s;
   }
 
-  private async carrier(ready: boolean, kind: 'novaposhta' = 'novaposhta') {
+  private async carrier(ready: boolean, kind: CarrierKind = 'novaposhta') {
     const [c] = await this.db.tx.select().from(shippingCarriers).where(eq(shippingCarriers.kind, kind));
     if (!c || !c.isActive) throw Errors.badRequest('carrier_not_connected');
-    if (ready && !this.ready(c.settings)) throw Errors.badRequest('carrier_not_configured');
+    if (ready && !this.ready(c)) throw Errors.badRequest('carrier_not_configured');
     return c;
   }
 
-  private ready(s: NovaPoshtaSettings) {
-    return Boolean(s.senderRef && s.contactRef && s.senderPhone && s.city && s.warehouse);
+  private ready(c: Carrier) {
+    const s = c.settings;
+    return c.kind === 'novaposhta' ? Boolean(s.senderRef && s.contactRef && s.senderPhone && s.city && s.warehouse) : Boolean(s.senderUuid);
+  }
+
+  private async makeDocument(c: Carrier, input: z.output<typeof createShipmentSchema>, r: { lastName: string; firstName: string; middleName: string | null; phone: string },
+    declaredValue: number, orderNumber: string) {
+    if (c.kind === 'ukrposhta') {
+      return this.up(this.upKeys(c)).createShipment({
+        senderUuid: c.settings.senderUuid!, recipient: { ...r, postcode: input.postcode!, city: input.cityName }, payer: input.payer, weightKg: input.weight,
+        lengthCm: input.length!, declaredValue, codAmount: input.codAmount, description: input.description, orderNumber,
+      });
+    }
+    const st = c.settings;
+    const np = this.np(this.box.open(c.secretEnc));
+    const rc = await np.recipient(r);
+    return np.createDocument({
+      payer: input.payer, date: new Date(), weight: input.weight, seats: input.seats, declaredValue, description: input.description, orderNumber,
+      sender: { ref: st.senderRef!, contactRef: st.contactRef!, phone: st.senderPhone!, cityRef: st.city!.ref, warehouseRef: st.warehouse!.ref },
+      recipient: { ...rc, phone: r.phone, cityRef: input.city!.ref, warehouseRef: input.warehouse!.ref, postomat: input.warehouse!.postomat },
+      codAmount: input.codAmount,
+      size: input.length && input.width && input.height ? { length: input.length, width: input.width, height: input.height } : undefined,
+    });
+  }
+
+  /** Deleting a document and asking for statuses, the same for every carrier. */
+  private adapter(c: Carrier): { remove: (ref: string) => Promise<void>; track: (s: Shipment[]) => Promise<Track[]> } {
+    if (c.kind === 'ukrposhta') {
+      const up = this.up(this.upKeys(c));
+      return { remove: (ref) => up.deleteShipment(ref), track: (s) => up.track(s.map((x) => x.trackingNumber)) };
+    }
+    const np = this.np(this.box.open(c.secretEnc));
+    return { remove: (ref) => np.deleteDocument(ref), track: (s) => np.track(s.map((x) => ({ number: x.trackingNumber, phone: c.settings.senderPhone }))) };
+  }
+
+  private upKeys(c: Carrier): UkrposhtaKeys {
+    return JSON.parse(this.box.open(c.secretEnc)) as UkrposhtaKeys;
+  }
+
+  private up(keys: UkrposhtaKeys) {
+    return new UkrposhtaClient(this.env.UKRPOSHTA_API_URL, keys);
   }
 
   private np(key: string) {
     return new NovaPoshtaClient(this.env.NOVAPOSHTA_API_URL, key);
   }
 
-  private carrierError(e: unknown) {
-    if (!(e instanceof NovaPoshtaError)) return e;
-    return new AppError(e.code === 'carrier_unreachable' ? 502 : 400, e.code, { detail: e.detail });
+  private carrierError(e: unknown, rejected?: string) {
+    if (!(e instanceof NovaPoshtaError) && !(e instanceof UkrposhtaError)) return e;
+    const code = rejected && e.code === 'carrier_rejected' ? rejected : e.code;
+    return new AppError(e.code === 'carrier_unreachable' ? 502 : 400, code, { detail: e.detail, carrier: e instanceof NovaPoshtaError ? 'novaposhta' : 'ukrposhta' });
   }
 
   private carrierView(c: Carrier) {
     const s = c.settings;
     return {
-      kind: c.kind, isActive: c.isActive, ready: this.ready(s), updatedAt: c.updatedAt,
-      sender: s.senderRef ? { ref: s.senderRef, name: s.senderName ?? '', contactRef: s.contactRef ?? null, contactName: s.contactName ?? null, phone: s.senderPhone ?? null } : null,
+      kind: c.kind, isActive: c.isActive, ready: this.ready(c), updatedAt: c.updatedAt, senderUuid: s.senderUuid ?? null,
+      sender: c.kind === 'ukrposhta' ? (s.senderUuid ? { ref: s.senderUuid, name: s.senderName ?? '', contactRef: null, contactName: null, phone: null } : null) : s.senderRef ? { ref: s.senderRef, name: s.senderName ?? '', contactRef: s.contactRef ?? null, contactName: s.contactName ?? null, phone: s.senderPhone ?? null } : null,
       city: s.city ?? null, warehouse: s.warehouse ?? null,
       defaultPayer: s.defaultPayer ?? 'recipient', defaultDescription: s.defaultDescription ?? null, defaultWeight: s.defaultWeight ?? null,
     };

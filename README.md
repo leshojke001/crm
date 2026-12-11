@@ -73,8 +73,8 @@ pnpm typecheck
 
 # UI smoke-тест в браузере против запущенного стенда (нужен Playwright + Chromium)
 BASE_URL=http://localhost:8080 node apps/web/e2e/smoke.mjs
-# + шаг «Нова пошта»: API запущен с NOVAPOSHTA_API_URL=http://127.0.0.1:4010/
-FAKE_NOVAPOSHTA_PORT=4010 BASE_URL=http://localhost:8080 node apps/web/e2e/smoke.mjs
+# + шаг «Доставка»: API запущен с NOVAPOSHTA_API_URL=http://127.0.0.1:4010/ и UKRPOSHTA_API_URL=http://127.0.0.1:4011/
+FAKE_CARRIERS_PORT=4010 BASE_URL=http://localhost:8080 node apps/web/e2e/smoke.mjs
 ```
 
 Те же проверки выполняет GitHub Actions (`.github/workflows/ci.yml`) на каждый PR.

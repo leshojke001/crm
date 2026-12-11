@@ -348,14 +348,15 @@ export interface PaymentProvider {
 export type ShipmentStatus = 'created' | 'in_transit' | 'arrived' | 'delivered' | 'returning' | 'returned' | 'canceled';
 export interface Place { ref: string; name: string }
 export interface Shipment {
-  id: string; orderId: string; carrier: 'novaposhta'; number: string; status: ShipmentStatus; statusText: string | null;
+  id: string; orderId: string; carrier: CarrierKind; number: string; status: ShipmentStatus; statusText: string | null;
   recipient: { lastName: string; firstName: string; middleName?: string | null; phone: string; city: Place; warehouse: Place & { postomat?: boolean } };
   payer: 'sender' | 'recipient'; weight: number; seats: number; declaredValue: number; codAmount: number | null; deliveryCost: number | null;
   estimatedDelivery: string | null; deliveredAt: string | null; trackedAt: string | null; createdAt: string; trackingUrl: string;
 }
+export type CarrierKind = 'novaposhta' | 'ukrposhta';
 export interface ShippingCarrier {
-  kind: 'novaposhta'; isActive: boolean; ready: boolean; updatedAt: string;
+  kind: CarrierKind; isActive: boolean; ready: boolean; updatedAt: string; senderUuid: string | null;
   sender: { ref: string; name: string; contactRef: string | null; contactName: string | null; phone: string | null } | null;
   city: Place | null; warehouse: Place | null; defaultPayer: 'sender' | 'recipient'; defaultDescription: string | null; defaultWeight: number | null;
 }
-export interface CarrierAvailable { kind: 'novaposhta'; defaultPayer: 'sender' | 'recipient'; defaultDescription: string | null; defaultWeight: number | null }
+export interface CarrierAvailable { kind: CarrierKind; defaultPayer: 'sender' | 'recipient'; defaultDescription: string | null; defaultWeight: number | null }

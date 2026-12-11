@@ -38,7 +38,8 @@
 | `DATA_ENCRYPTION_KEY` | рекомендуется | ≥ 32 символов; ключ шифрования секретов в БД (вебхуки). Без него выводится из `JWT_SECRET` — тогда смена `JWT_SECRET` делает сохранённые секреты нечитаемыми. |
 | `PUBLIC_API_URL` | нет | Публичный адрес, по которому платёжные сервисы присылают уведомления (`…/api/v1/payments/…`). По умолчанию `APP_URL` (веб проксирует `/api`). |
 | `MONOBANK_API_URL` | нет | По умолчанию `https://api.monobank.ua`. |
-| `NOVAPOSHTA_API_URL` | нет | По умолчанию `https://api.novaposhta.ua/v2.0/json/`. Для разработки — заглушка `node apps/web/e2e/fake-novaposhta.mjs 4010` и `http://127.0.0.1:4010/`. |
+| `NOVAPOSHTA_API_URL` | нет | По умолчанию `https://api.novaposhta.ua/v2.0/json/`. Для разработки — заглушки `node apps/web/e2e/fake-carriers.mjs 4010` и `http://127.0.0.1:4010/`. |
+| `UKRPOSHTA_API_URL` | нет | По умолчанию `https://www.ukrposhta.ua/` (к нему добавляются `ecom/0.0.1/…` и `status-tracking/0.0.1/…`; песочница Укрпошты — `https://dev.ukrposhta.ua/`). Заглушка для разработки — `http://127.0.0.1:4011/`. |
 | `WORKER_ENABLED` | нет | `true` (по умолчанию) — этот экземпляр API отправляет вебхуки и проверяет статусы посылок. Несколько экземпляров могут работать одновременно. |
 | `WEBHOOKS_ALLOW_PRIVATE` | нет | Только для разработки: вебхуки на `http://` и локальные адреса. В production запрещено. |
 | `APP_URL` | да | публичный адрес веб-приложения (ссылки в письмах) |
