@@ -45,11 +45,12 @@ import { IntegrationsPage } from '@/pages/integrations/IntegrationsPage';
 import { TeamPage } from '@/pages/team/TeamPage';
 
 /** Renders the page only if the member has the permission (the API enforces it as well). */
-function guarded(permission: PermissionCode, Page: ComponentType) {
+/** The page needs the permission (or any of the listed ones). */
+function guarded(permission: PermissionCode | PermissionCode[], Page: ComponentType) {
   return function Guarded() {
     const { can } = useSession();
     const { t } = useTranslation();
-    return can(permission) ? <Page /> : <Alert tone="warning">{t('errors.permission_denied')}</Alert>;
+    return [permission].flat().some((p) => can(p)) ? <Page /> : <Alert tone="warning">{t('errors.permission_denied')}</Alert>;
   };
 }
 
@@ -108,7 +109,7 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/structure', component: guarded('org.settings.read', StructurePage) }),
     createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
     createRoute({ getParentRoute: () => app, path: '/audit', component: guarded('audit.log.read', AuditPage) }),
-    createRoute({ getParentRoute: () => app, path: '/integrations', component: guarded('integration.shop.manage', IntegrationsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/integrations', component: guarded(['integration.shop.manage', 'integration.webhook.manage'], IntegrationsPage) }),
     createRoute({ getParentRoute: () => app, path: '/settings', component: guarded('org.settings.read', OrganizationSettingsPage) }),
     createRoute({ getParentRoute: () => app, path: '/profile', component: ProfilePage }),
   ]),

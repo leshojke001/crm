@@ -17,11 +17,31 @@ import { useWarehouses } from '../catalog/common';
 import { useActiveMembers } from '../clients/common';
 import { usePriceLists } from '../pricing/common';
 import { downloadOpenCartModule } from './module';
+import { WebhooksPanel } from './WebhooksPanel';
+import { Tabs } from '@/components/ui/tabs';
+import { useSession } from '@/lib/session';
 
 const useIntegrations = () => useQuery({ queryKey: ['integrations'], queryFn: () => api.get<Integration[]>('/integrations') });
 
 /** Online shops connected to andQ: the shop takes prices and stock from andQ and sends its orders here. */
 export function IntegrationsPage() {
+  const { t } = useTranslation();
+  const { can } = useSession();
+  const tabs = [
+    ...(can('integration.shop.manage') ? [{ id: 'shops' as const, label: t('integrations.shops') }] : []),
+    ...(can('integration.webhook.manage') ? [{ id: 'webhooks' as const, label: t('webhooks.title') }] : []),
+  ];
+  const [tab, setTab] = useState(tabs[0]?.id ?? 'shops');
+  return (
+    <>
+      <PageHeader title={t('integrations.title')} subtitle={t('integrations.subtitle')} />
+      {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
+      {tab === 'shops' ? <ShopsPanel /> : <WebhooksPanel />}
+    </>
+  );
+}
+
+function ShopsPanel() {
   const { t } = useTranslation();
   const list = useIntegrations();
   const [editing, setEditing] = useState<Integration | 'new' | null>(null);
@@ -29,8 +49,7 @@ export function IntegrationsPage() {
 
   return (
     <>
-      <PageHeader title={t('integrations.title')} subtitle={t('integrations.subtitle')}
-        actions={<Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />{t('integrations.add')}</Button>} />
+      <div className="mb-4 flex justify-end"><Button onClick={() => setEditing('new')}><Plus className="h-4 w-4" />{t('integrations.add')}</Button></div>
       <HowTo />
       {list.isPending ? <Spinner /> : list.isError ? <Alert tone="error">{errorMessage(t, list.error)}</Alert> : !list.data.length ? <EmptyState>{t('integrations.empty')}</EmptyState> : (
         <div className="space-y-4">

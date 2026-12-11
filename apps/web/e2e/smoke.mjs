@@ -403,6 +403,24 @@ await e.waitForSelector('text=Вітаємо, Марія');
   if (SHOTS) await download.saveAs(`${SHOTS}/andq.ocmod.zip`);
   await shot(p, '17-integrations');
 
+  // 6l. a webhook subscribed to new orders: signing secret shown once, test event queued
+  await p.getByRole('tab', { name: 'Вебхуки' }).click();
+  await p.getByRole('button', { name: 'Додати вебхук' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel(/^Адреса \(URL\)/).fill('https://erp.example.com/andq');
+  await d.getByLabel('Нове замовлення').check();
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Секрет для підпису');
+  if (!/^whsec_/.test(await p.getByRole('dialog').getByLabel('Секрет').inputValue())) throw new Error('no webhook secret');
+  await p.getByRole('button', { name: 'Я зберіг(ла) ключ' }).click();
+  await p.waitForSelector('text=https://erp.example.com/andq');
+  await p.getByRole('button', { name: 'Перевірити' }).click();
+  await p.waitForSelector('text=Тестову подію надіслано');
+  await p.getByRole('button', { name: 'Журнал відправок' }).click();
+  await p.waitForSelector('text=Тестова подія');
+  await shot(p, '18-webhooks');
+  await p.keyboard.press('Escape');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
