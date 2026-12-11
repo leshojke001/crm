@@ -441,6 +441,7 @@ export const tasks = app.table('tasks', {
   companyId: uuid('company_id'),
   contactId: uuid('contact_id'),
   dealId: uuid('deal_id'),
+  automationRuleId: uuid('automation_rule_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
@@ -1040,3 +1041,26 @@ export const telephonyHooks = platform.table('telephony_hooks', {
   tenantId: uuid('tenant_id').notNull(),
   providerId: uuid('provider_id').notNull(),
 });
+
+// ---------------------------------------------------------------- automation rules (0016)
+export interface AutomationConditions { pipelineId?: string | null; stageId?: string | null; minAmount?: number | null; shipmentStatus?: string | null }
+export interface AutomationParams {
+  title: string; description?: string | null; assignee: 'owner' | 'actor' | 'member'; memberId?: string | null; dueInHours?: number | null; priority: number;
+}
+export const automationRules = app.table('automation_rules', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  event: text('event').notNull(),
+  conditions: jsonb('conditions').$type<AutomationConditions>().notNull().default({}),
+  action: text('action').$type<'create_task'>().notNull().default('create_task'),
+  params: jsonb('params').$type<AutomationParams>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  runs: integer('runs').notNull().default(0),
+  lastRunAt: ts('last_run_at'),
+  lastError: text('last_error'),
+  lastErrorAt: ts('last_error_at'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);

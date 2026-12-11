@@ -51,6 +51,7 @@ export const PERMISSIONS = {
   'integration.webhook.manage': { module: 'integrations' },
   'integration.carrier.manage': { module: 'integrations' },
   'integration.telephony.manage': { module: 'integrations' },
+  'automation.rule.manage': { module: 'tasks' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
