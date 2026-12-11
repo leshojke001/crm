@@ -26,6 +26,8 @@ import { TasksPage } from '@/pages/tasks/TasksPage';
 import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
 import { ProductPage } from '@/pages/catalog/ProductPage';
 import { ProductsPage } from '@/pages/catalog/ProductsPage';
+import { PriceListPage } from '@/pages/pricing/PriceListPage';
+import { PriceListsPage } from '@/pages/pricing/PriceListsPage';
 import { InventoryPage } from '@/pages/inventory/InventoryPage';
 import { InvoiceForm } from '@/pages/invoices/InvoiceForm';
 import { InvoicePage } from '@/pages/invoices/InvoicePage';
@@ -91,6 +93,8 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/invoices/$id/edit', component: guarded('finance.invoice.manage', InvoiceForm) }),
     createRoute({ getParentRoute: () => app, path: '/products', component: guarded('catalog.product.read', ProductsPage) }),
     createRoute({ getParentRoute: () => app, path: '/products/settings', component: guarded('catalog.product.manage', CatalogSettingsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/products/price-lists', component: guarded('catalog.product.read', PriceListsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/products/price-lists/$id', component: guarded('catalog.product.read', PriceListPage) }),
     createRoute({ getParentRoute: () => app, path: '/products/$id', component: guarded('catalog.product.read', ProductPage) }),
     createRoute({ getParentRoute: () => app, path: '/inventory', component: guarded('inventory.stock.read', InventoryPage) }),
     createRoute({ getParentRoute: () => app, path: '/inventory/new', component: guarded('inventory.document.post', StockDocumentForm) }),

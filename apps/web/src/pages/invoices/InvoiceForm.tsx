@@ -11,7 +11,7 @@ import { RecordPicker, type PickerItem } from '@/components/ui/picker';
 import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import type { Invoice, Page, ProductRow } from '@/lib/types';
+import type { Invoice, LinePrice, Page, ProductRow } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
 import { searchCompanies, searchContacts, useMoney } from '../deals/common';
 import { todayIso } from './common';
@@ -62,6 +62,12 @@ export function InvoiceForm() {
     const x = JSON.parse(it.id) as { v: string; d: string; u: string; p: number; r: number | null };
     const line: Line = { ...blank(), variantId: x.v, description: x.d, unit: x.u, price: String(x.p), vat: x.r === null ? '' : String(x.r) };
     setLines([...lines.filter((l) => l.description.trim() || l.price.trim()), line]);
+    // the customer's price (price list, personal discount) replaces the base price unless the user already typed one
+    if (company) {
+      void api.post<LinePrice[]>('/prices/quote', { companyId: company.id, currency, items: [{ variantId: x.v, qty: 1 }] }).then(([q]) => {
+        if (q) setLines((cur) => cur.map((l) => (l.key === line.key && l.price === line.price && !l.discount ? { ...l, price: String(q.unitPrice), discount: q.discountPct ? String(q.discountPct) : '' } : l)));
+      }).catch(() => {});
+    }
   };
 
   const form = useForm(createInvoiceSchema, async (d) => {

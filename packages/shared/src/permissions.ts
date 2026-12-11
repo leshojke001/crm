@@ -31,6 +31,7 @@ export const PERMISSIONS = {
   'catalog.product.read': { module: 'catalog' },
   'catalog.product.manage': { module: 'catalog' },
   'catalog.cost.read': { module: 'catalog' },
+  'catalog.pricelist.manage': { module: 'catalog' },
   'inventory.stock.read': { module: 'inventory' },
   'inventory.document.post': { module: 'inventory' },
   'inventory.document.cancel': { module: 'inventory' },

@@ -312,6 +312,42 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByText('Надійшло оплат').waitFor();
   await shot(p, '14-dashboard');
 
+  // 6i. price list: wholesale price for a company shows up in a new order
+  await p.getByRole('link', { name: 'Товари' }).first().click();
+  await p.getByRole('button', { name: 'Прайс-листи' }).click();
+  await p.waitForSelector('text=Прайс-листів ще немає');
+  await p.getByRole('button', { name: 'Новий прайс-лист' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Назва', { exact: true }).fill('Опт');
+  await d.getByLabel(/^Знижка на інші товари/).fill('10');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h1:has-text("Опт")');
+  await p.getByLabel(/Додати товар/).fill('Кава');
+  await p.getByRole('option', { name: /Кава зернова 1 кг/ }).click();
+  await p.getByLabel('Ціна', { exact: true }).fill('400');
+  await p.getByRole('button', { name: 'Зберегти ціни' }).click();
+  await p.waitForSelector('text=−11,1%');
+  await shot(p, '15-price-list');
+  await p.getByRole('link', { name: 'Клієнти' }).first().click();
+  await p.getByRole('link', { name: 'ТОВ Бета' }).click();
+  await p.waitForSelector('h1:has-text("ТОВ Бета")');
+  await p.getByRole('button', { name: 'Редагувати' }).first().click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Прайс-лист').selectOption({ label: 'Опт' });
+  await d.getByLabel(/^Персональна знижка/).fill('5');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('dd:has-text("5%")');
+  await p.getByRole('link', { name: 'Замовлення' }).first().click();
+  await p.getByRole('button', { name: 'Нове замовлення' }).click();
+  await p.getByLabel(/^Компанія/).fill('Бета');
+  await p.getByRole('option', { name: /ТОВ Бета/ }).click();
+  await p.getByLabel(/Товар або послуга/).fill('Кава');
+  await p.getByRole('option', { name: /Кава зернова 1 кг/ }).click();
+  await p.waitForSelector('text=Ціна з прайс-листа «Опт»');
+  if (await p.getByLabel(/^Ціна,/).inputValue() !== '400') throw new Error('price list price not applied');
+  if (await p.getByLabel(/^Знижка/).inputValue() !== '5') throw new Error('personal discount not applied');
+  await p.waitForSelector('text=380,00');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

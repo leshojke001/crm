@@ -3,7 +3,7 @@ import { and, asc, count, desc, eq, exists, inArray, isNull, ne, sql, type SQL }
 import type { z } from 'zod';
 import type { clientListQuerySchema, createCompanySchema, linkContactSchema, updateCompanySchema, updateLinkSchema } from '@crm/shared';
 import { DatabaseService } from '../../db/database.service';
-import { branches, companies, companyContacts, companyTags, contacts, tags } from '../../db/schema';
+import { branches, companies, companyContacts, companyTags, contacts, priceLists, tags } from '../../db/schema';
 import { Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { scopeCondition } from '../../common/scope';
@@ -17,7 +17,7 @@ type Company = typeof companies.$inferSelect;
 
 const AUDITED: (keyof Company)[] = [
   'name', 'legalName', 'taxId', 'isCustomer', 'isSupplier', 'industry', 'website', 'email', 'phone', 'address',
-  'currency', 'paymentTermsDays', 'ownerId', 'branchId',
+  'currency', 'paymentTermsDays', 'priceListId', 'defaultDiscountPct', 'ownerId', 'branchId',
 ];
 
 const searchText = sql`lower(${companies.name} || ' ' || coalesce(${companies.legalName}, '') || ' ' || coalesce(${companies.email}::text, '') || ' ' || coalesce(${companies.phone}, '') || ' ' || coalesce(${companies.taxId}, ''))`;
@@ -85,8 +85,10 @@ export class CompaniesService {
       .orderBy(desc(companyContacts.isPrimary), contacts.lastName, contacts.firstName);
     const [branch] = c!.branchId ? await tx.select({ id: branches.id, name: branches.name }).from(branches).where(eq(branches.id, c!.branchId)) : [];
     const names = await memberNames(this.db, [c!.ownerId, c!.createdBy]);
+    const [priceList] = c!.priceListId ? await tx.select({ id: priceLists.id, name: priceLists.name }).from(priceLists).where(eq(priceLists.id, c!.priceListId)) : [];
     return {
       ...c!,
+      priceList: priceList ?? null,
       ownerName: c!.ownerId ? names.get(c!.ownerId) ?? null : null,
       createdByName: c!.createdBy ? names.get(c!.createdBy) ?? null : null,
       branch: branch ?? null,
@@ -104,6 +106,7 @@ export class CompaniesService {
     const ownerId = data.ownerId === undefined ? me.id : data.ownerId;
     if (ownerId && ownerId !== me.id) await assertActiveMember(this.db, ownerId);
     await this.assertBranch(data.branchId);
+    await this.assertPriceList(data.priceListId);
     await this.assertTaxIdFree(data.taxId ?? null);
     const values = await this.fields.apply('company', customFields, null);
     const tagList = await this.tagsService.assertExist(tagIds ?? []);
@@ -120,6 +123,7 @@ export class CompaniesService {
     const { tagIds, customFields, ...data } = input;
     if (data.ownerId) await assertActiveMember(this.db, data.ownerId);
     if (data.branchId !== undefined) await this.assertBranch(data.branchId);
+    if (data.priceListId !== undefined) await this.assertPriceList(data.priceListId);
     if (data.taxId !== undefined) await this.assertTaxIdFree(data.taxId, id);
     const patch: Partial<typeof companies.$inferInsert> = { ...data };
     if (customFields !== undefined) patch.customFields = await this.fields.apply('company', customFields, before!.customFields);
@@ -190,6 +194,12 @@ export class CompaniesService {
       .where(inArray(companyTags.companyId, ids)).orderBy(sql`lower(${tags.name})`);
     for (const r of rows) out.set(r.companyId, [...(out.get(r.companyId) ?? []), { id: r.id, name: r.name, color: r.color }]);
     return out;
+  }
+
+  private async assertPriceList(id: string | null | undefined) {
+    if (!id) return;
+    const [p] = await this.db.tx.select({ id: priceLists.id }).from(priceLists).where(eq(priceLists.id, id));
+    if (!p) throw Errors.badRequest('price_list_not_found');
   }
 
   private async assertBranch(branchId: string | null | undefined) {

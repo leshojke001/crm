@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useSession } from '@/lib/session';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Link2, Pencil, Plus, Star, Trash2, Unlink } from 'lucide-react';
@@ -61,6 +62,7 @@ const link = (href: string | null, text?: string | null) => href ? <a href={href
 export function CompanyPage() {
   const { t, i18n } = useTranslation();
   const { id, q } = useRecord<Company>('companies');
+  const { can } = useSession();
   const fields = useFields('company');
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -102,6 +104,8 @@ export function CompanyPage() {
               {c.address && <InfoRow label={t('clients.address')}>{c.address}</InfoRow>}
               {c.currency && <InfoRow label={t('clients.currency')}>{c.currency}</InfoRow>}
               {c.paymentTermsDays > 0 && <InfoRow label={t('clients.paymentTermsDays')}>{c.paymentTermsDays}</InfoRow>}
+              {c.priceList && <InfoRow label={t('pricing.priceList')}>{can('catalog.product.read') ? <Link to="/products/price-lists/$id" params={{ id: c.priceList.id }} className="text-brand-700 hover:underline">{c.priceList.name}</Link> : c.priceList.name}</InfoRow>}
+              {c.defaultDiscountPct > 0 && <InfoRow label={t('pricing.personalDiscount')}>{c.defaultDiscountPct}%</InfoRow>}
               <CustomFieldList fields={fields.data ?? []} values={c.customFields} />
               <InfoRow label={t('clients.owner')}>{c.ownerName ?? t('clients.notSet')}</InfoRow>
               {c.branch && <InfoRow label={t('clients.branch')}>{c.branch.name}</InfoRow>}

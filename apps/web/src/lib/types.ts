@@ -129,7 +129,8 @@ export interface CompanyRow {
 export interface Company {
   id: string; name: string; legalName: string | null; taxId: string | null; isCustomer: boolean; isSupplier: boolean;
   industry: string | null; website: string | null; email: string | null; phone: string | null; address: string | null;
-  description: string | null; currency: string | null; paymentTermsDays: number; ownerId: string | null; ownerName: string | null;
+  description: string | null; currency: string | null; paymentTermsDays: number;
+  priceListId: string | null; priceList?: { id: string; name: string } | null; defaultDiscountPct: number; ownerId: string | null; ownerName: string | null;
   branchId: string | null; branch: { id: string; name: string } | null; createdByName: string | null;
   customFields: Record<string, unknown>; tags: TagRef[]; createdAt: string; updatedAt: string;
   contacts: { contactId: string; firstName: string | null; lastName: string | null; middleName: string | null; email: string | null; phone: string | null; position: string | null; role: string | null; isPrimary: boolean }[];
@@ -277,4 +278,15 @@ export interface Dashboard {
   finance?: { receivable: number; unpaid: number; overdueAmount: number; overdue: number; received: number; refunded: number };
   inventory?: { products: number; inStock: number; low: number; expiring: number; value?: number };
   team?: { active: number; total: number };
+}
+
+export interface PriceListRow {
+  id: string; name: string; currency: string; baseDiscountPct: number; validFrom: string | null; validTo: string | null;
+  isActive: boolean; comment: string | null; itemCount: number; companyCount: number; updatedAt: string;
+}
+export interface PriceListItem { variantId: string; productId: string; productName: string; variantName: string | null; sku: string | null; basePrice: number; minQty: number; price: number }
+export interface PriceList extends Omit<PriceListRow, 'itemCount'> { items: PriceListItem[] }
+export interface LinePrice {
+  variantId: string; qty: number; basePrice: number; unitPrice: number; discountPct: number;
+  source: 'base' | 'list' | 'adjusted'; minQty: number | null; priceList: { id: string; name: string } | null;
 }

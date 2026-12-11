@@ -11,16 +11,18 @@ import { RecordPicker, type PickerItem } from '@/components/ui/picker';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiError } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import type { Company, Contact, Deal, Order, Page, ProductRow } from '@/lib/types';
+import type { Company, Contact, Deal, LinePrice, Order, Page, ProductRow } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
 import { contactName } from '../clients/common';
 import { useWarehouses } from '../catalog/common';
+import { priceSource, useCustomerPrices } from '../pricing/quote';
 import { searchCompanies, searchContacts, searchDeals, useMoney } from '../deals/common';
 
 interface Info { variantId: string; label: string; price: number; unit: string; vatRate: number | null; service: boolean }
-interface Line { key: string; v: Info | null; qty: string; price: string; discount: string }
+/** auto: price and discount follow the customer's prices until the user types their own. */
+interface Line { key: string; v: Info | null; qty: string; price: string; discount: string; auto: boolean; quote?: LinePrice }
 let seq = 0;
-const blank = (v: Info | null = null): Line => ({ key: `l${++seq}`, v, qty: '1', price: v ? String(v.price) : '', discount: '' });
+const blank = (v: Info | null = null): Line => ({ key: `l${++seq}`, v, qty: '1', price: v ? String(v.price) : '', discount: '', auto: true });
 const num = (s: string) => { const n = Number(s.trim().replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 
 /** New order (/orders/new?companyId=…) or edit (/orders/$id/edit). */
@@ -69,13 +71,20 @@ export function OrderForm() {
     setLines(o.items.map((i) => {
       const v: Info = { variantId: i.variantId, label: i.name, price: i.unitPrice, unit: i.unit, vatRate: i.vatRate, service: i.kind === 'service' };
       infos.current.set(v.variantId, v);
-      return { key: `l${++seq}`, v, qty: String(i.qty), price: String(i.unitPrice), discount: i.discountPct ? String(i.discountPct) : '' };
+      return { key: `l${++seq}`, v, qty: String(i.qty), price: String(i.unitPrice), discount: i.discountPct ? String(i.discountPct) : '', auto: false };
     }));
   }, [existing.data]);
   useEffect(() => {
     const ws = (warehouses.data ?? []).filter((w) => w.isActive);
     if (!head.warehouseId && ws.length && !id) setHead((h) => ({ ...h, warehouseId: (ws.find((w) => w.isDefault) ?? ws[0]!).id }));
   }, [warehouses.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // customer prices for lines the user has not priced by hand
+  const autoLines = lines.filter((l) => l.auto && l.v && num(l.qty) > 0).map((l) => ({ key: l.key, variantId: l.v!.variantId, qty: num(l.qty) }));
+  useCustomerPrices(company?.id ?? null, currency, autoLines, (byKey) => setLines((cur) => cur.map((l) => {
+    const q = byKey.get(l.key);
+    return q && l.auto && l.v?.variantId === q.variantId ? { ...l, price: String(q.unitPrice), discount: q.discountPct ? String(q.discountPct) : '', quote: q } : l;
+  })), can('catalog.product.read'));
 
   const searchVariants = async (q: string): Promise<PickerItem[]> => {
     const res = await api.get<Page<ProductRow>>(`/products?limit=10&sort=name${q ? `&q=${encodeURIComponent(q)}` : ''}`);
@@ -152,8 +161,8 @@ export function OrderForm() {
                   )}</Field>
                 </div>
                 <div className="sm:col-span-2"><Field label={l.v?.unit ? `${t('orders.qty')}, ${l.v.unit}` : t('orders.qty')} error={f[`items.${i}.qty`]}>{(p) => <Input {...p} inputMode="decimal" value={l.qty} onChange={(e) => patch(i, { qty: e.target.value })} />}</Field></div>
-                <div className="sm:col-span-2"><Field label={`${t('orders.price')}, ${currency}`} error={f[`items.${i}.unitPrice`]}>{(p) => <Input {...p} inputMode="decimal" value={l.price} onChange={(e) => patch(i, { price: e.target.value })} />}</Field></div>
-                <div className="sm:col-span-1"><Field label={t('orders.discount')} error={f[`items.${i}.discountPct`]}>{(p) => <Input {...p} inputMode="decimal" value={l.discount} placeholder="0" onChange={(e) => patch(i, { discount: e.target.value })} />}</Field></div>
+                <div className="sm:col-span-2"><Field label={`${t('orders.price')}, ${currency}`} hint={l.auto ? priceSource(t, l.quote) : undefined} error={f[`items.${i}.unitPrice`]}>{(p) => <Input {...p} inputMode="decimal" value={l.price} onChange={(e) => patch(i, { price: e.target.value, auto: false })} />}</Field></div>
+                <div className="sm:col-span-1"><Field label={t('orders.discount')} error={f[`items.${i}.discountPct`]}>{(p) => <Input {...p} inputMode="decimal" value={l.discount} placeholder="0" onChange={(e) => patch(i, { discount: e.target.value, auto: false })} />}</Field></div>
                 <div className="flex items-end justify-between gap-2 sm:col-span-2">
                   <div className="pb-2 text-right text-sm font-medium text-slate-900">{priced[i] ? money(priced[i].total, currency) : ''}</div>
                   {lines.length > 1 && <Button variant="danger-ghost" size="icon" aria-label={t('common.delete')} onClick={() => setLines(lines.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>}

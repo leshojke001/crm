@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Search, Settings2 } from 'lucide-react';
+import { Plus, Search, Settings2, Tags } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
@@ -99,6 +99,7 @@ export function ProductsPage() {
   return (
     <>
       <PageHeader title={t('catalog.title')} subtitle={t('catalog.subtitle')} actions={<>
+        <Button variant="ghost" onClick={() => void navigate({ to: '/products/price-lists' })}><Tags className="h-4 w-4" />{t('pricing.manage')}</Button>
         {can('catalog.product.manage') && <Button variant="ghost" onClick={() => void navigate({ to: '/products/settings' })}><Settings2 className="h-4 w-4" />{t('catalog.settings')}</Button>}
         {can('catalog.product.manage') && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{t('catalog.add')}</Button>}
       </>} />

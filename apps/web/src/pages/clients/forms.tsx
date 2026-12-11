@@ -1,3 +1,4 @@
+import { usePriceLists } from '../pricing/common';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -44,10 +45,12 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   const members = useActiveMembers();
   const { branches } = useStructure();
   const after = useAfterSave('companies', onClose);
+  const priceLists = usePriceLists();
   const [v, setV] = useState({
     name: item?.name ?? '', legalName: item?.legalName ?? '', taxId: item?.taxId ?? '', isCustomer: item?.isCustomer ?? true, isSupplier: item?.isSupplier ?? false,
     industry: item?.industry ?? '', website: item?.website ?? '', email: item?.email ?? '', phone: item?.phone ?? '', address: item?.address ?? '',
     description: item?.description ?? '', currency: item?.currency ?? '', paymentTermsDays: String(item?.paymentTermsDays ?? 0),
+    priceListId: item?.priceListId ?? '', defaultDiscountPct: item?.defaultDiscountPct ? String(item.defaultDiscountPct) : '',
     ownerId: item ? item.ownerId ?? '' : me?.current?.memberId ?? '', branchId: item?.branchId ?? '',
   });
   const [tagIds, setTagIds] = useState(item?.tags.map((x) => x.id) ?? []);
@@ -60,7 +63,8 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   const submit = (e: React.FormEvent) => void form.handle({
     name: v.name, legalName: nn(v.legalName), taxId: nn(v.taxId), isCustomer: v.isCustomer, isSupplier: v.isSupplier, industry: nn(v.industry),
     website: nn(v.website), email: nn(v.email), phone: nn(v.phone), address: nn(v.address), description: nn(v.description),
-    currency: v.currency || null, paymentTermsDays: Number(v.paymentTermsDays) || 0, ownerId: v.ownerId || null, branchId: v.branchId || null,
+    currency: v.currency || null, paymentTermsDays: Number(v.paymentTermsDays) || 0,
+    priceListId: v.priceListId || null, defaultDiscountPct: v.defaultDiscountPct.trim() || 0, ownerId: v.ownerId || null, branchId: v.branchId || null,
     tagIds, customFields: cleanFields(custom),
   }, e);
   const f = form.fields;
@@ -84,6 +88,12 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
         <Field label={t('clients.currency')}>{(p) => <Select {...p} value={v.currency} onChange={set('currency')}>
           <option value="">{t('common.none')}</option>{SUPPORTED_CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>}</Field>
         <Field label={t('clients.paymentTermsDays')} error={f.paymentTermsDays}>{(p) => <Input {...p} type="number" min={0} max={365} value={v.paymentTermsDays} onChange={set('paymentTermsDays')} />}</Field>
+        {priceLists.data && (
+          <Field label={t('pricing.priceList')} hint={t('pricing.priceListHint')} error={f.priceListId}>{(p) => <Select {...p} value={v.priceListId} onChange={set('priceListId')}>
+            <option value="">{t('pricing.basePrices')}</option>
+            {priceLists.data.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isActive ? '' : ` (${t('pricing.inactive')})`}</option>)}</Select>}</Field>
+        )}
+        <Field label={t('pricing.personalDiscount')} hint={t('pricing.personalDiscountHint')} error={f.defaultDiscountPct}>{(p) => <Input {...p} inputMode="decimal" placeholder="0" value={v.defaultDiscountPct} onChange={set('defaultDiscountPct')} />}</Field>
         {members.length > 0 && (
           <Field label={t('clients.owner')} error={f.ownerId}>{(p) => <Select {...p} value={v.ownerId} onChange={set('ownerId')}>
             <option value="">{t('clients.noOwner')}</option>{members.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}</Select>}</Field>

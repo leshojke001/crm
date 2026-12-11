@@ -271,6 +271,8 @@ export const companies = app.table('companies', {
   description: text('description'),
   currency: char('currency', { length: 3 }),
   paymentTermsDays: integer('payment_terms_days').notNull().default(0),
+  priceListId: uuid('price_list_id'),
+  defaultDiscountPct: numeric('default_discount_pct', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
   ownerId: uuid('owner_id'),
   branchId: uuid('branch_id'),
   createdBy: uuid('created_by'),
@@ -769,3 +771,26 @@ export const payments = app.table('payments', {
   createdBy: uuid('created_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, pk);
+
+// ---------------------------------------------------------------- price lists (0009)
+export const priceLists = app.table('price_lists', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  name: text('name').notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  baseDiscountPct: numeric('base_discount_pct', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+  validFrom: date('valid_from'),
+  validTo: date('valid_to'),
+  isActive: boolean('is_active').notNull().default(true),
+  comment: text('comment'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const priceListItems = app.table('price_list_items', {
+  tenantId: uuid('tenant_id').notNull(),
+  priceListId: uuid('price_list_id').notNull(),
+  variantId: uuid('variant_id').notNull(),
+  minQty: qty('min_qty').notNull().default(1),
+  price: qty('price').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.priceListId, t.variantId, t.minQty] })]);
