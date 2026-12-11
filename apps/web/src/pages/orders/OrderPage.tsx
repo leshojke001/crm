@@ -15,6 +15,7 @@ import { useSession } from '@/lib/session';
 import type { Order, ProductStock } from '@/lib/types';
 import { InfoRow } from '../clients/common';
 import { useQty } from '../catalog/common';
+import { useContractTitle } from '../contracts/common';
 import { useMoney } from '../deals/common';
 import { OrderStatusBadge } from './common';
 import { InvoiceStatusBadge, PaymentDialog } from '../invoices/common';
@@ -27,6 +28,27 @@ function lineErrorText(t: TFunction, err: unknown) {
   return `${t('inventory.line', { n: det.line })}: ${t(`errors.${(err as ApiError).code}`)}${extra ? ` (${extra})` : ''}`;
 }
 
+const CREDIT_CODES = ['credit_limit_exceeded', 'company_blocked', 'company_overdue'];
+const creditProblem = (err: unknown) => err instanceof ApiError && CREDIT_CODES.includes(err.code);
+
+/** Credit control refused the order: why, and for finance a way to go ahead anyway. */
+function CreditAlert({ err, currency, onOverride, pending }: { err: unknown; currency: string; onOverride: () => void; pending: boolean }) {
+  const { t } = useTranslation();
+  const money = useMoney();
+  const e = err as ApiError;
+  const d = (e.details ?? {}) as { limit?: number; exposure?: number; overdue?: number; reason?: string | null; canOverride?: boolean };
+  const text = e.code === 'credit_limit_exceeded' ? t('credit.refusedLimit', { exposure: money(d.exposure ?? 0, currency), limit: money(d.limit ?? 0, currency) })
+    : e.code === 'company_overdue' ? t('credit.refusedOverdue', { amount: money(d.overdue ?? 0, currency) })
+      : `${t('credit.refusedBlocked')}${d.reason ? `: ${d.reason}` : ''}`;
+  return (
+    <Alert tone="error" className="mb-4">
+      <span>{text}</span>
+      {d.canOverride ? <Button size="sm" variant="secondary" className="ml-3" loading={pending} onClick={onOverride}>{t('credit.override')}</Button>
+        : <span className="ml-1">{t('credit.askFinance')}</span>}
+    </Alert>
+  );
+}
+
 export function OrderPage() {
   const { t, i18n } = useTranslation();
   const { id } = useParams({ strict: false }) as { id: string };
@@ -37,11 +59,12 @@ export function OrderPage() {
   const money = useMoney();
   const qty = useQty();
   const q = useQuery({ queryKey: ['orders', 'card', id], queryFn: () => api.get<Order>(`/orders/${id}`) });
+  const contractTitle = useContractTitle();
   const [dialog, setDialog] = useState<'ship' | 'return' | 'cancel' | null>(null);
   const [refundFor, setRefundFor] = useState<Order['returns'][number] | null>(null);
   const refresh = () => Promise.all(['orders', 'products', 'stock-documents', 'invoices', 'payments'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const act = useMutation({
-    mutationFn: (a: 'confirm' | 'complete' | 'ship') => api.post<Order>(`/orders/${id}/${a}`, {}),
+    mutationFn: ({ a, override }: { a: 'confirm' | 'complete' | 'ship'; override?: boolean }) => api.post<Order>(`/orders/${id}/${a}`, override ? { override: true } : {}),
     onSuccess: async () => { toast(t('common.saved')); await refresh(); },
   });
   const invoice = useMutation({
@@ -70,9 +93,9 @@ export function OrderPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            {o.status === 'new' && can('sales.order.manage') && <Button variant="secondary" title={t('orders.confirmHint')} loading={act.isPending && act.variables === 'confirm'} onClick={() => act.mutate('confirm')}><Check className="h-4 w-4 text-brand-600" />{t('orders.confirm')}</Button>}
-            {open && can('sales.order.ship') && <Button onClick={() => (needsShipDialog ? setDialog('ship') : act.mutate('ship'))} loading={act.isPending && act.variables === 'ship'}><Truck className="h-4 w-4" />{t('orders.ship')}</Button>}
-            {o.status === 'shipped' && can('sales.order.manage') && <Button variant="secondary" onClick={() => act.mutate('complete')}><CheckCheck className="h-4 w-4 text-emerald-600" />{t('orders.complete')}</Button>}
+            {o.status === 'new' && can('sales.order.manage') && <Button variant="secondary" title={t('orders.confirmHint')} loading={act.isPending && act.variables?.a === 'confirm'} onClick={() => act.mutate({ a: 'confirm' })}><Check className="h-4 w-4 text-brand-600" />{t('orders.confirm')}</Button>}
+            {open && can('sales.order.ship') && <Button onClick={() => (needsShipDialog ? setDialog('ship') : act.mutate({ a: 'ship' }))} loading={act.isPending && act.variables?.a === 'ship'}><Truck className="h-4 w-4" />{t('orders.ship')}</Button>}
+            {o.status === 'shipped' && can('sales.order.manage') && <Button variant="secondary" onClick={() => act.mutate({ a: 'complete' })}><CheckCheck className="h-4 w-4 text-emerald-600" />{t('orders.complete')}</Button>}
             {(o.status === 'shipped' || o.status === 'completed') && returnable && can('sales.return.manage') && <Button variant="secondary" onClick={() => setDialog('return')}><Undo2 className="h-4 w-4" />{t('orders.return')}</Button>}
             {o.status !== 'canceled' && !o.invoices.some((x) => x.status !== 'void') && can('finance.invoice.manage') && (
               <Button variant="secondary" loading={invoice.isPending} onClick={() => invoice.mutate()}><FileText className="h-4 w-4" />{t('invoices.fromOrder')}</Button>
@@ -82,7 +105,9 @@ export function OrderPage() {
           </div>
         </div>
       </div>
-      {act.error && <Alert tone="error" className="mb-4">{lineErrorText(t, act.error)}</Alert>}
+      {act.error && (creditProblem(act.error)
+        ? <CreditAlert err={act.error} currency={o.currency} onOverride={() => act.mutate({ ...act.variables!, override: true })} pending={act.isPending} />
+        : <Alert tone="error" className="mb-4">{lineErrorText(t, act.error)}</Alert>)}
       {invoice.error && <Alert tone="error" className="mb-4">{errorMessage(t, invoice.error)}</Alert>}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6">
@@ -93,6 +118,7 @@ export function OrderPage() {
                 {o.contact && <Link to="/clients/contacts/$id" params={{ id: o.contact.id }} className="block text-brand-600 hover:underline">{o.contact.name}</Link>}
                 {!o.company && !o.contact && t('orders.noCustomer')}
               </InfoRow>
+              {o.contract && <InfoRow label={t('contracts.contract')}>{contractTitle(o.contract)}</InfoRow>}
               {o.deal && <InfoRow label={t('orders.deal')}><Link to="/deals/$id" params={{ id: o.deal.id }} className="text-brand-600 hover:underline">{o.deal.title}</Link></InfoRow>}
               <InfoRow label={t('orders.warehouse')}>{o.warehouse.name}</InfoRow>
               {o.shipment && <InfoRow label={t('orders.shipped')}><Link to="/inventory/documents/$id" params={{ id: o.shipment.id }} className="text-brand-600 hover:underline">{t('orders.shipment', { n: o.shipment.number })}</Link></InfoRow>}
@@ -209,7 +235,8 @@ function ShipDialog({ order: o, onClose, onDone }: { order: Order; onClose: () =
     queryFn: async () => Object.fromEntries(await Promise.all([...new Set(tracked.map((i) => i.productId))].map(async (p) => [p, await api.get<ProductStock>(`/products/${p}/stock`)] as const))),
   });
   const ship = useMutation({
-    mutationFn: () => api.post(`/orders/${o.id}/ship`, {
+    mutationFn: (override: boolean = false) => api.post(`/orders/${o.id}/ship`, {
+      override,
       items: tracked.map((i) => ({ itemId: i.id, lotId: v[i.id]?.lotId || null, serials: i.tracking === 'serial' ? (v[i.id]?.serials ?? '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean) : undefined })),
     }),
     onSuccess: async () => { toast(t('common.saved')); onClose(); await onDone(); },
@@ -218,10 +245,12 @@ function ShipDialog({ order: o, onClose, onDone }: { order: Order; onClose: () =
   const set = (id: string, p: Partial<{ serials: string; lotId: string }>) => setV({ ...v, [id]: { serials: '', lotId: '', ...v[id], ...p } });
   return (
     <Dialog open onOpenChange={(x) => !x && onClose()} title={t('orders.shipTitle')}
-      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button loading={ship.isPending} onClick={() => ship.mutate()}>{t('orders.ship')}</Button></>}>
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button loading={ship.isPending} onClick={() => ship.mutate(false)}>{t('orders.ship')}</Button></>}>
       <div className="space-y-4">
         <p className="text-sm text-slate-600">{t('orders.shipHint', { wh: o.warehouse.name })}</p>
-        {ship.error && <Alert tone="error">{lineErrorText(t, ship.error)}</Alert>}
+        {ship.error && (creditProblem(ship.error)
+          ? <CreditAlert err={ship.error} currency={o.currency} onOverride={() => ship.mutate(true)} pending={ship.isPending} />
+          : <Alert tone="error">{lineErrorText(t, ship.error)}</Alert>)}
         {stock.isPending ? <Spinner /> : tracked.map((i) => {
           const st = stock.data?.[i.productId];
           if (i.tracking === 'serial') {

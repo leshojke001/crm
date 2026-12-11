@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   'crm.client.delete': { module: 'crm', scoped: true },
   'crm.client.import': { module: 'crm' },
   'crm.settings.manage': { module: 'crm' },
+  'crm.contract.manage': { module: 'crm' },
   'crm.deal.read': { module: 'sales', scoped: true },
   'crm.deal.create': { module: 'sales' },
   'crm.deal.update': { module: 'sales', scoped: true },
@@ -44,6 +45,7 @@ export const PERMISSIONS = {
   'finance.invoice.manage': { module: 'finance' },
   'finance.payment.create': { module: 'finance' },
   'finance.payment.delete': { module: 'finance' },
+  'finance.credit.manage': { module: 'finance' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;
@@ -70,7 +72,7 @@ export function isPermissionCode(value: string): value is PermissionCode {
 export const SYSTEM_ROLES = {
   admin: { permissions: PERMISSION_CODES, scopes: {} as Partial<Record<PermissionCode, Scope>> },
   employee: {
-    permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update',
+    permissions: ['org.settings.read', 'team.member.read', 'team.role.read', 'crm.client.read', 'crm.client.create', 'crm.client.update', 'crm.contract.manage',
       'crm.deal.read', 'crm.deal.create', 'crm.deal.update', 'task.task.read', 'task.task.create', 'task.task.update',
       'catalog.product.read', 'inventory.stock.read',
       'sales.order.read', 'sales.order.manage', 'sales.order.ship', 'sales.return.manage',

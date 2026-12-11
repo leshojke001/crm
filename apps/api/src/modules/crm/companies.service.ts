@@ -17,8 +17,14 @@ type Company = typeof companies.$inferSelect;
 
 const AUDITED: (keyof Company)[] = [
   'name', 'legalName', 'taxId', 'isCustomer', 'isSupplier', 'industry', 'website', 'email', 'phone', 'address',
-  'currency', 'paymentTermsDays', 'priceListId', 'defaultDiscountPct', 'ownerId', 'branchId',
+  'currency', 'paymentTermsDays', 'priceListId', 'defaultDiscountPct', 'creditLimit', 'isBlocked', 'blockReason', 'blockOnOverdue', 'ownerId', 'branchId',
 ];
+const CREDIT = ['creditLimit', 'isBlocked', 'blockReason', 'blockOnOverdue'] as const;
+/** Credit control is finance's call: these fields change only with finance.credit.manage. */
+function assertCreditChange(input: Partial<Record<(typeof CREDIT)[number], unknown>>, before?: Partial<Company>) {
+  const changed = CREDIT.some((k) => input[k] !== undefined && JSON.stringify(input[k] ?? null) !== JSON.stringify(before ? before[k] ?? null : k === 'isBlocked' || k === 'blockOnOverdue' ? false : null));
+  if (changed && !currentMember().permissions.has('finance.credit.manage')) throw Errors.forbidden('permission_denied');
+}
 
 const searchText = sql`lower(${companies.name} || ' ' || coalesce(${companies.legalName}, '') || ' ' || coalesce(${companies.email}::text, '') || ' ' || coalesce(${companies.phone}, '') || ' ' || coalesce(${companies.taxId}, ''))`;
 
@@ -107,6 +113,7 @@ export class CompaniesService {
     if (ownerId && ownerId !== me.id) await assertActiveMember(this.db, ownerId);
     await this.assertBranch(data.branchId);
     await this.assertPriceList(data.priceListId);
+    assertCreditChange(data);
     await this.assertTaxIdFree(data.taxId ?? null);
     const values = await this.fields.apply('company', customFields, null);
     const tagList = await this.tagsService.assertExist(tagIds ?? []);
@@ -124,6 +131,7 @@ export class CompaniesService {
     if (data.ownerId) await assertActiveMember(this.db, data.ownerId);
     if (data.branchId !== undefined) await this.assertBranch(data.branchId);
     if (data.priceListId !== undefined) await this.assertPriceList(data.priceListId);
+    assertCreditChange(data, before);
     if (data.taxId !== undefined) await this.assertTaxIdFree(data.taxId, id);
     const patch: Partial<typeof companies.$inferInsert> = { ...data };
     if (customFields !== undefined) patch.customFields = await this.fields.apply('company', customFields, before!.customFields);

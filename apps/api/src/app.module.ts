@@ -20,6 +20,7 @@ import { CrmModule } from './modules/crm/crm.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { FinanceModule } from './modules/finance/finance.module';
+import { ContractsModule } from './modules/contracts/contracts.module';
 import { PricingModule } from './modules/pricing/pricing.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { OpenApiModule } from './modules/openapi/openapi.module';
@@ -42,6 +43,7 @@ import { UsersModule } from './modules/users/users.module';
     OrdersModule,
     FinanceModule,
     PricingModule,
+    ContractsModule,
     DashboardModule,
     OpenApiModule,
     MembersModule,

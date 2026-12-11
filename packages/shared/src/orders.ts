@@ -26,6 +26,7 @@ export const createOrderSchema = z.object({
   companyId: uuidSchema.nullable().optional(),
   contactId: uuidSchema.nullable().optional(),
   dealId: uuidSchema.nullable().optional(),
+  contractId: uuidSchema.nullable().optional(), // default: the company's contract in force
   warehouseId: uuidSchema.optional(),         // default: the main warehouse
   ownerId: uuidSchema.nullable().optional(),  // default: the creator
   currency: currencySchema.optional(),        // default: the organization's base currency
@@ -38,6 +39,7 @@ export const updateOrderSchema = z.object({
   companyId: uuidSchema.nullable().optional(),
   contactId: uuidSchema.nullable().optional(),
   dealId: uuidSchema.nullable().optional(),
+  contractId: uuidSchema.nullable().optional(),
   warehouseId: uuidSchema.optional(),
   ownerId: uuidSchema.nullable().optional(),
   deliveryAddress: optText(500),
@@ -59,9 +61,12 @@ export const orderListQuerySchema = z.object({
 });
 
 export const orderCancelSchema = z.object({ reason: optText(500) });
+/** override: confirm over the credit limit / despite a stop (finance.credit.manage). */
+export const orderConfirmSchema = z.object({ override: z.boolean().default(false) });
 
 /** Shipment: serial numbers for serial goods and, optionally, which lot to take. */
 export const shipOrderSchema = z.object({
+  override: z.boolean().default(false),
   items: z.array(z.object({
     itemId: uuidSchema,
     lotId: uuidSchema.nullable().optional(),

@@ -46,11 +46,13 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   const { branches } = useStructure();
   const after = useAfterSave('companies', onClose);
   const priceLists = usePriceLists();
+  const credit = useSession().can('finance.credit.manage');
   const [v, setV] = useState({
     name: item?.name ?? '', legalName: item?.legalName ?? '', taxId: item?.taxId ?? '', isCustomer: item?.isCustomer ?? true, isSupplier: item?.isSupplier ?? false,
     industry: item?.industry ?? '', website: item?.website ?? '', email: item?.email ?? '', phone: item?.phone ?? '', address: item?.address ?? '',
     description: item?.description ?? '', currency: item?.currency ?? '', paymentTermsDays: String(item?.paymentTermsDays ?? 0),
     priceListId: item?.priceListId ?? '', defaultDiscountPct: item?.defaultDiscountPct ? String(item.defaultDiscountPct) : '',
+    creditLimit: item?.creditLimit?.toString() ?? '', isBlocked: item?.isBlocked ?? false, blockReason: item?.blockReason ?? '', blockOnOverdue: item?.blockOnOverdue ?? false,
     ownerId: item ? item.ownerId ?? '' : me?.current?.memberId ?? '', branchId: item?.branchId ?? '',
   });
   const [tagIds, setTagIds] = useState(item?.tags.map((x) => x.id) ?? []);
@@ -64,7 +66,9 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
     name: v.name, legalName: nn(v.legalName), taxId: nn(v.taxId), isCustomer: v.isCustomer, isSupplier: v.isSupplier, industry: nn(v.industry),
     website: nn(v.website), email: nn(v.email), phone: nn(v.phone), address: nn(v.address), description: nn(v.description),
     currency: v.currency || null, paymentTermsDays: Number(v.paymentTermsDays) || 0,
-    priceListId: v.priceListId || null, defaultDiscountPct: v.defaultDiscountPct.trim() || 0, ownerId: v.ownerId || null, branchId: v.branchId || null,
+    priceListId: v.priceListId || null, defaultDiscountPct: v.defaultDiscountPct.trim() || 0,
+    ...(credit && { creditLimit: v.creditLimit.trim() || null, isBlocked: v.isBlocked, blockReason: v.isBlocked ? v.blockReason.trim() || null : null, blockOnOverdue: v.blockOnOverdue }),
+    ownerId: v.ownerId || null, branchId: v.branchId || null,
     tagIds, customFields: cleanFields(custom),
   }, e);
   const f = form.fields;
@@ -94,6 +98,14 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
             {priceLists.data.map((l) => <option key={l.id} value={l.id}>{l.name}{l.isActive ? '' : ` (${t('pricing.inactive')})`}</option>)}</Select>}</Field>
         )}
         <Field label={t('pricing.personalDiscount')} hint={t('pricing.personalDiscountHint')} error={f.defaultDiscountPct}>{(p) => <Input {...p} inputMode="decimal" placeholder="0" value={v.defaultDiscountPct} onChange={set('defaultDiscountPct')} />}</Field>
+        {credit && <>
+          <Field label={t('credit.limit')} hint={t('credit.limitHint')} optional={t('common.optional')} error={f.creditLimit}>{(p) => <Input {...p} inputMode="decimal" value={v.creditLimit} onChange={set('creditLimit')} />}</Field>
+          <div className="space-y-2 pt-6">
+            <Checkbox label={t('credit.blockOnOverdue')} checked={v.blockOnOverdue} onChange={(e) => setV({ ...v, blockOnOverdue: e.target.checked })} />
+            <Checkbox label={t('credit.stopShipments')} checked={v.isBlocked} onChange={(e) => setV({ ...v, isBlocked: e.target.checked })} />
+          </div>
+          {v.isBlocked && <div className="sm:col-span-2"><Field label={t('credit.blockReason')} optional={t('common.optional')} error={f.blockReason}>{(p) => <Input {...p} maxLength={300} value={v.blockReason} onChange={set('blockReason')} />}</Field></div>}
+        </>}
         {members.length > 0 && (
           <Field label={t('clients.owner')} error={f.ownerId}>{(p) => <Select {...p} value={v.ownerId} onChange={set('ownerId')}>
             <option value="">{t('clients.noOwner')}</option>{members.map((m) => <option key={m.id} value={m.id}>{m.fullName}</option>)}</Select>}</Field>

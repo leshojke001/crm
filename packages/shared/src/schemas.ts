@@ -231,6 +231,13 @@ const counterpartyTaxId = z
   .nullable()
   .optional();
 
+/** moneySchema is declared further down; companies need it earlier. */
+function moneySchemaLazy() {
+  return z.union([z.number(), z.string()])
+    .transform((v) => (typeof v === 'number' ? v : /^\d+([.,]\d{1,4})?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN))
+    .refine((v) => Number.isFinite(v) && v >= 0 && v < 1e15, 'amount_invalid');
+}
+
 /** Percent 0–100 with up to 2 decimals; "12,5" is accepted. */
 export const percentSchema = z
   .union([z.number(), z.string()])
@@ -253,6 +260,11 @@ export const createCompanySchema = z.object({
   paymentTermsDays: z.number().int().min(0).max(365).default(0),
   priceListId: uuidSchema.nullable().optional(),
   defaultDiscountPct: percentSchema.default(0),
+  // credit control: changing these needs finance.credit.manage
+  creditLimit: moneySchemaLazy().nullable().optional(),
+  isBlocked: z.boolean().optional(),
+  blockReason: optText(300),
+  blockOnOverdue: z.boolean().optional(),
   ownerId: uuidSchema.nullable().optional(),
   branchId: uuidSchema.nullable().optional(),
   tagIds: z.array(uuidSchema).max(30).optional(),

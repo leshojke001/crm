@@ -183,6 +183,25 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 (действующий прайс-лист в валюте заказа: самая большая ступень с `minQty ≤ qty`, иначе базовая цена ± процент
 прайс-листа) и персональную скидку компании.
 
+## Договоры и расчёты с клиентами
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/contracts?companyId=&q=&state=in_force\|expiring\|expired\|draft\|terminated&page=&limit=` | 🏢 (`crm.client.read`) | У каждого `state`: in_force, not_started, expired, draft, terminated. |
+| GET | `/contracts/:id` | 🏢 (`crm.client.read`) | + `orderCount`, `invoiceCount`. |
+| POST | `/contracts` | 🏢 (`crm.contract.manage`) | `{companyId, number, title?, status: draft\|active\|terminated, signedOn?, validFrom? (сегодня), validTo?, paymentTermsDays?, creditLimit?, priceListId?, comment?, ownerId?}`. Пустые условия = условия компании. |
+| PATCH | `/contracts/:id` | 🏢 (`crm.contract.manage`) | |
+| DELETE | `/contracts/:id` | 🏢 (`crm.contract.manage`) | Только без заказов и счетов (`contract_in_use`). |
+| GET | `/receivables?q=&overdue=true&page=&limit=` | 🏢 (`finance.invoice.read`) | Долги по компаниям: `balance` (минус — предоплата), `overdue`, `aging{notDue,d1_30,d31_60,d61_90,d90plus}`, `creditLimit`; `totals{debt,prepaid,overdue}`. |
+| GET | `/companies/:id/balance` | 🏢 (`finance.invoice.read`) | Баланс, просрочка, `openOrders` (подтверждённые без счёта), `creditLimit`, `available`, действующий договор. |
+| GET | `/companies/:id/statement?from=&to=` | 🏢 (`finance.invoice.read`) | Акт сверки: `opening`, `lines[{date, kind: invoice\|payment\|refund\|return, number, debit, credit}]`, `closing`. |
+
+Долг = счета (кроме анулированных) − оплаты + возвраты денег − возвраты товара после выставления счёта; только в базовой
+валюте. Компания: `creditLimit`, `isBlocked`, `blockReason`, `blockOnOverdue` (менять — `finance.credit.manage`).
+`POST /orders/:id/confirm` и `/ship` (из «нового») проверяют кредит: 409 `credit_limit_exceeded {limit, exposure}`,
+`company_blocked {reason}`, `company_overdue {overdue}`, в `details.canOverride` — можно ли повторить с `{override: true}`.
+Заказ и счёт: `contractId` (по умолчанию — действующий договор компании, `null` — без договора).
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

@@ -348,6 +348,43 @@ await e.waitForSelector('text=Вітаємо, Марія');
   if (await p.getByLabel(/^Знижка/).inputValue() !== '5') throw new Error('personal discount not applied');
   await p.waitForSelector('text=380,00');
 
+  // 6j. contract on the company card, credit limit stops the order (owner may confirm anyway), act of reconciliation, debts tab
+  await p.getByRole('link', { name: 'Клієнти' }).first().click();
+  await p.getByRole('link', { name: 'ТОВ Бета' }).click();
+  await p.waitForSelector('h1:has-text("ТОВ Бета")');
+  await p.locator('h2:has-text("Договори")').locator('..').getByRole('button', { name: 'Додати' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Номер договору').fill('Д-1');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('text=Договір № Д-1');
+  await p.getByRole('button', { name: 'Редагувати' }).first().click();
+  d = p.getByRole('dialog');
+  await d.getByLabel(/^Кредитний ліміт/).fill('100');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('dt:has-text("Залишок ліміту")');
+  await p.getByRole('link', { name: 'Замовлення' }).first().click();
+  await p.getByRole('button', { name: 'Нове замовлення' }).click();
+  await p.getByLabel(/^Компанія/).fill('Бета');
+  await p.getByRole('option', { name: /ТОВ Бета/ }).click();
+  await p.getByLabel(/Товар або послуга/).fill('Кава');
+  await p.getByRole('option', { name: /Кава зернова 1 кг/ }).click();
+  await p.waitForSelector('text=380,00');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('dd:has-text("Договір № Д-1")');
+  await p.getByRole('button', { name: 'Підтвердити' }).click();
+  await p.waitForSelector('text=Перевищено кредитний ліміт');
+  await p.getByRole('button', { name: 'Підтвердити все одно' }).click();
+  await p.waitForSelector('text=Підтверджене');
+  await p.goto(`${BASE}/clients`);
+  await p.getByRole('link', { name: 'ТОВ Альфа Трейд' }).first().click();
+  await p.getByRole('link', { name: 'Акт звірки' }).click();
+  await p.waitForSelector('text=Акт звірки взаєморозрахунків');
+  await p.waitForSelector('td:has-text("Рахунок № 1")');
+  await shot(p, '16-statement');
+  await p.getByRole('link', { name: 'Рахунки' }).first().click();
+  await p.getByRole('tab', { name: 'Борги клієнтів' }).click();
+  await p.waitForSelector('text=Нам винні');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

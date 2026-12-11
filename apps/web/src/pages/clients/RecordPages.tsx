@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useSession } from '@/lib/session';
+import { ContractsSection } from '../contracts/common';
+import { BalanceCard } from '../receivables/BalanceCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Link2, Pencil, Plus, Star, Trash2, Unlink } from 'lucide-react';
@@ -144,6 +146,8 @@ export function CompanyPage() {
           </Card>
           <DealsSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
           <TasksSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
+          <BalanceCard companyId={id} />
+          <ContractsSection companyId={id} canEdit={c.canEdit} />
           <OrdersSection filter="companyId" id={id} />
         </div>
         <div className="lg:col-span-3"><Timeline refKey="companyId" id={id} canWrite={c.canEdit} /></div>

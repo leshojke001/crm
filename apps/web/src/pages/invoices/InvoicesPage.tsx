@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/form';
 import { Alert, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { Tabs } from '@/components/ui/tabs';
+import { ReceivablesTab } from '../receivables/ReceivablesTab';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
@@ -16,7 +17,7 @@ import { Pager } from '../catalog/common';
 import { useMoney } from '../deals/common';
 import { InvoiceStatusBadge } from './common';
 
-type Tab = 'invoices' | 'payments';
+type Tab = 'invoices' | 'payments' | 'receivables';
 interface Search { tab?: Tab; q?: string; status?: string; direction?: string; page?: number }
 const LIMIT = 25;
 
@@ -32,9 +33,9 @@ export function InvoicesPage() {
         tab === 'invoices' && can('finance.invoice.manage') && <Button onClick={() => void navigate({ to: '/invoices/new' })}><Plus className="h-4 w-4" />{t('invoices.add')}</Button>
       } />
       <Tabs<Tab> value={tab} onChange={(v) => void navigate({ to: '/invoices', search: { tab: v }, replace: true })} tabs={[
-        { id: 'invoices', label: t('invoices.invoicesTab') }, { id: 'payments', label: t('invoices.paymentsTab') },
+        { id: 'invoices', label: t('invoices.invoicesTab') }, { id: 'payments', label: t('invoices.paymentsTab') }, { id: 'receivables', label: t('credit.receivablesTab') },
       ]} />
-      {tab === 'invoices' ? <Invoices s={s} /> : <Payments s={s} />}
+      {tab === 'invoices' ? <Invoices s={s} /> : tab === 'payments' ? <Payments s={s} /> : <ReceivablesTab />}
     </>
   );
 }

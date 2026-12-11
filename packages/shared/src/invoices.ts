@@ -31,6 +31,7 @@ export const createInvoiceSchema = z.object({
   companyId: uuidSchema.nullable().optional(),
   contactId: uuidSchema.nullable().optional(),
   legalEntityId: uuidSchema.nullable().optional(),   // default: the main legal entity
+  contractId: uuidSchema.nullable().optional(),      // default: the order's, else the company's contract in force
   currency: currencySchema.optional(),
   issueDate: isoDate.optional(),
   dueDate: isoDate.nullable().optional(),             // default: issue date + the company's payment terms
