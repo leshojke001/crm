@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 // require() so that a globally installed Playwright (NODE_PATH) also works
 const { chromium } = createRequire(import.meta.url)('playwright');
-import { startFakeNovaPoshta } from './fake-novaposhta.mjs';
+import { startFakeNovaPoshta, startFakeUkrposhta, UP_SENDER } from './fake-carriers.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOTS = process.env.SHOTS_DIR;
@@ -16,9 +16,10 @@ const stamp = Date.now();
 const ownerEmail = `owner${stamp}@example.com`;
 const empEmail = `emp${stamp}@example.com`;
 const PASSWORD = 'Secret12345';
-// Nova Poshta step: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/
-const NP_PORT = process.env.FAKE_NOVAPOSHTA_PORT;
-const npServer = NP_PORT ? await startFakeNovaPoshta(Number(NP_PORT)) : null;
+// Delivery step: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/ and UKRPOSHTA_API_URL=http://127.0.0.1:<port + 1>/
+const CARRIERS_PORT = process.env.FAKE_CARRIERS_PORT;
+const npServer = CARRIERS_PORT ? await startFakeNovaPoshta(Number(CARRIERS_PORT)) : null;
+const upServer = CARRIERS_PORT ? await startFakeUkrposhta(Number(CARRIERS_PORT) + 1) : null;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -442,19 +443,20 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.waitForSelector('text=Очікує оплати');
   await shot(p, '19-payment-link');
 
-  // 6n. Nova Poshta connected (fake carrier), a delivery note for order № 1, status refreshed
+  // 6n. Nova Poshta and Ukrposhta connected (fake carriers), delivery notes for order № 1, status refreshed
   if (npServer) {
     await p.goto(`${BASE}/integrations`);
     await p.getByRole('tab', { name: 'Доставка' }).click();
-    await p.getByLabel('Ключ API').fill('np-key');
-    await p.getByRole('button', { name: 'Підключити' }).click();
+    const npCard = p.locator('div.p-5', { has: p.locator('h2:has-text("Нова пошта")') });
+    await npCard.getByLabel('Ключ API').fill('np-key');
+    await npCard.getByRole('button', { name: 'Підключити' }).click();
     await p.waitForSelector('text=ФОП Демо Відправник');
-    await p.getByLabel('Місто').fill('Ки');
+    await npCard.getByLabel('Місто').fill('Ки');
     await p.getByRole('option', { name: /Київ/ }).click();
-    await p.getByLabel('Відділення або поштомат').fill('1');
+    await npCard.getByLabel('Відділення або поштомат').fill('1');
     await p.getByRole('option', { name: /Відділення №1/ }).click();
-    await p.getByRole('button', { name: 'Зберегти' }).click();
-    await p.locator('div.p-5', { has: p.locator('h2:has-text("Нова пошта")') }).getByText('Підключено').waitFor();
+    await npCard.getByRole('button', { name: 'Зберегти' }).click();
+    await npCard.getByText('Підключено').waitFor();
     await p.goto(`${BASE}/orders`);
     await p.getByRole('link', { name: '1', exact: true }).click();
     await p.waitForSelector('h1:has-text("Замовлення № 1")');
@@ -471,6 +473,29 @@ await e.waitForSelector('text=Вітаємо, Марія');
     await p.waitForSelector('text=/Накладну 2045\\d+ створено/');
     await p.getByRole('button', { name: 'Оновити статус' }).click();
     await p.waitForSelector('text=Відправлення прямує до міста отримувача');
+    // Ukrposhta: three tokens and the sender, then a shipment to a post office by postcode
+    const orderUrl = p.url();
+    await p.goto(`${BASE}/integrations`);
+    await p.getByRole('tab', { name: 'Доставка' }).click();
+    const upCard = p.locator('div.p-5', { has: p.locator('h2:has-text("Укрпошта")') });
+    await upCard.getByLabel('Bearer eCom').fill('ecom-bearer');
+    await upCard.getByLabel('Токен контрагента (counterparty token)').fill('cp-token');
+    await upCard.getByLabel('Bearer StatusTracking').fill('track-bearer');
+    await upCard.getByLabel('UUID відправника').fill(UP_SENDER);
+    await upCard.getByRole('button', { name: 'Підключити' }).click();
+    await upCard.getByText('Підключено').waitFor();
+    await p.goto(orderUrl);
+    await p.getByRole('button', { name: 'ТТН Укрпошта' }).click();
+    d = p.getByRole('dialog');
+    await d.getByLabel('Прізвище').fill('Українка');
+    await d.getByLabel('Імʼя').fill('Леся');
+    await d.getByLabel('Телефон отримувача').fill('067 111 22 33');
+    await d.getByLabel('Індекс відділення').fill('79000');
+    await d.getByLabel(/^Місто/).fill('Львів');
+    await d.getByLabel('Найбільша сторона, см').fill('30');
+    await d.getByRole('button', { name: 'Створити ТТН' }).click();
+    await p.waitForSelector('text=/Накладну 05\\d+ створено/');
+    await p.waitForSelector('text=відділення 79000, Львів');
     await shot(p, '20-delivery-note');
   }
 
@@ -504,4 +529,5 @@ await e.waitForSelector('text=Вітаємо, Марія');
 } finally {
   await browser.close();
   npServer?.close();
+  upServer?.close();
 }

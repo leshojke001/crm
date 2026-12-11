@@ -1,7 +1,9 @@
 /**
- * A stand-in for api.novaposhta.ua for local development and the UI smoke test (no real parcels).
- *   node apps/web/e2e/fake-novaposhta.mjs 4010     → set NOVAPOSHTA_API_URL=http://127.0.0.1:4010/ for the API
- * Accepts the API key "np-key". Every delivery note it makes is "delivered" on the second status check.
+ * Stand-ins for the Nova Poshta and Ukrposhta APIs for local development and the UI smoke test (no real parcels).
+ *   node apps/web/e2e/fake-carriers.mjs 4010
+ *   → API with NOVAPOSHTA_API_URL=http://127.0.0.1:4010/ and UKRPOSHTA_API_URL=http://127.0.0.1:4011/
+ * Nova Poshta: API key "np-key". Ukrposhta: tokens "ecom-bearer", "cp-token", "track-bearer",
+ * sender UUID 11111111-2222-4333-8444-555555555555. A parcel is "on the way" at the first status check, then delivered.
  */
 import http from 'node:http';
 
@@ -50,8 +52,52 @@ export function startFakeNovaPoshta(port) {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
+export const UP_SENDER = '11111111-2222-4333-8444-555555555555';
+
+export function startFakeUkrposhta(port) {
+  const shipments = [];
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      let body = null;
+      try { body = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
+      const auth = req.headers.authorization ?? '';
+      const send = (status, b) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
+      if (url.pathname.startsWith('/status-tracking/0.0.1/')) {
+        if (auth !== 'Bearer track-bearer') return send(401, { code: 'UPE0501', message: 'Unauthorized' });
+        const found = {};
+        const notFound = [];
+        for (const b of body ?? []) {
+          const s = shipments.find((x) => x.barcode === b);
+          if (!s) { notFound.push(b); continue; }
+          const event = s.checks++ === 0 ? 20800 : 41000;
+          found[b] = [{ barcode: b, event, eventName: event === 20800 ? 'Відправлення в дорозі' : 'Вручено', date: new Date().toISOString().slice(0, 19) }];
+        }
+        return send(200, { found, notFound });
+      }
+      if (auth !== 'Bearer ecom-bearer') return send(401, { code: 'UPE0501', message: 'Unauthorized' });
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/addresses') return send(200, { id: Date.now() % 1e6, postcode: body?.postcode });
+      if (url.searchParams.get('token') !== 'cp-token') return send(401, { code: 'UPE0502', message: 'Invalid token' });
+      if (req.method === 'GET' && url.pathname === `/ecom/0.0.1/clients/${UP_SENDER}`) return send(200, { uuid: UP_SENDER, name: 'ФОП Демо Відправник' });
+      if (req.method === 'GET' && url.pathname.startsWith('/ecom/0.0.1/clients/')) return send(404, { code: 'UPE0201', message: 'Client not found' });
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/clients') return send(200, { uuid: `rcpt-${Date.now()}` });
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/shipments') {
+        const s = { uuid: `sh-${shipments.length + 1}`, barcode: `05${String(Date.now()).slice(-11)}`, checks: 0 };
+        shipments.push(s);
+        return send(200, { uuid: s.uuid, barcode: s.barcode, deliveryPrice: 55, status: 'CREATED' });
+      }
+      if (req.method === 'DELETE' && url.pathname.startsWith('/ecom/0.0.1/shipments/')) return send(200, {});
+      send(404, { code: 'UPE0201', message: 'Unknown' });
+    });
+  });
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.argv[2] ?? 4010);
   await startFakeNovaPoshta(port);
-  console.log(`Fake Nova Poshta on http://127.0.0.1:${port}/ (API key: np-key)`);
+  await startFakeUkrposhta(port + 1);
+  console.log(`Fake Nova Poshta on http://127.0.0.1:${port}/ (API key: np-key), fake Ukrposhta on http://127.0.0.1:${port + 1}/`);
 }

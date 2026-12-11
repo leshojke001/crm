@@ -160,3 +160,117 @@ describe('Delivery notes (Nova Poshta)', () => {
     expect(changes.map((e: { changes: { to: string } }) => e.changes.to)).toEqual(['delivered', 'in_transit']);
   });
 });
+
+/** A stand-in for the Ukrposhta eCom and StatusTracking APIs. */
+function fakeUkrposhta() {
+  const requests: { method: string; url: string; auth: string; body: unknown }[] = [];
+  const shipments: { uuid: string; barcode: string; event: number; deleted?: boolean }[] = [];
+  const SENDER = '11111111-2222-4333-8444-555555555555';
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      const url = new URL(req.url ?? '/', 'http://x');
+      const body = raw ? JSON.parse(raw) : null;
+      const auth = req.headers.authorization ?? '';
+      requests.push({ method: req.method ?? '', url: url.pathname + url.search, auth, body });
+      const send = (status: number, b: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
+      if (url.pathname.startsWith('/status-tracking/0.0.1/')) {
+        if (auth !== 'Bearer track-bearer') return send(401, { code: 'UPE0501', message: 'Unauthorized' });
+        const found: Record<string, unknown[]> = {};
+        const notFound: string[] = [];
+        for (const b of body as string[]) {
+          const s = shipments.find((x) => x.barcode === b);
+          if (s) found[b] = [{ barcode: b, event: s.event, eventName: { 10100: 'Прийнято', 20800: 'Відправлено', 21700: 'Надійшло у відділення', 41000: 'Вручено' }[s.event], date: '2026-12-21T14:05:00' }];
+          else notFound.push(b);
+        }
+        return send(200, { found, notFound });
+      }
+      if (auth !== 'Bearer ecom-bearer') return send(401, { code: 'UPE0501', message: 'Unauthorized' });
+      const tokenOk = url.searchParams.get('token') === 'cp-token';
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/addresses') return send(200, { id: 777, postcode: body.postcode });
+      if (!tokenOk) return send(401, { code: 'UPE0502', message: 'Invalid token' });
+      if (req.method === 'GET' && url.pathname === `/ecom/0.0.1/clients/${SENDER}`) return send(200, { uuid: SENDER, name: 'ФОП Відправник', addressId: 1 });
+      if (req.method === 'GET' && url.pathname.startsWith('/ecom/0.0.1/clients/')) return send(404, { code: 'UPE0201', message: 'Client not found' });
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/clients') return send(200, { uuid: 'rcpt-uuid', ...body });
+      if (req.method === 'POST' && url.pathname === '/ecom/0.0.1/shipments') {
+        if (!body.parcels?.[0]?.weight || !body.parcels[0].length) return send(400, { code: 'UPE0101', message: 'Parcel weight and length are required' });
+        const s = { uuid: `sh-${shipments.length + 1}`, barcode: `050000000000${shipments.length + 1}`, event: 10100 };
+        shipments.push(s);
+        return send(200, { uuid: s.uuid, barcode: s.barcode, deliveryPrice: 55, status: 'CREATED' });
+      }
+      if (req.method === 'DELETE' && url.pathname.startsWith('/ecom/0.0.1/shipments/')) {
+        const s = shipments.find((x) => url.pathname.endsWith(x.uuid));
+        if (!s) return send(404, { code: 'UPE0201', message: 'Not found' });
+        s.deleted = true;
+        return send(200, {});
+      }
+      send(404, { code: 'UPE0201', message: 'Unknown' });
+    });
+  });
+  return { server, requests, shipments, SENDER };
+}
+
+describe('Delivery notes (Ukrposhta)', () => {
+  let app: INestApplication;
+  let owner: Session;
+  let db: Client;
+  let orderId: string;
+  const up = fakeUkrposhta();
+  const post = (path: string, body: object) => api(app).post(`${V}${path}`).set(bearer(owner)).send(body);
+  const put = (path: string, body: object) => api(app).put(`${V}${path}`).set(bearer(owner)).send(body);
+  const get = (path: string) => api(app).get(`${V}${path}`).set(bearer(owner));
+  const keys = { bearerEcom: 'ecom-bearer', counterpartyToken: 'cp-token', bearerTracking: 'track-bearer' };
+  const parcel = { carrier: 'ukrposhta', lastName: 'Українка', firstName: 'Леся', phone: '0671112233', postcode: '79000', cityName: 'Львів', payer: 'sender', weight: 2, length: 40, description: 'Книги' };
+
+  beforeAll(async () => {
+    await new Promise<void>((r) => up.server.listen(0, '127.0.0.1', r));
+    process.env.UKRPOSHTA_API_URL = `http://127.0.0.1:${(up.server.address() as AddressInfo).port}/`;
+    app = await bootApp();
+    db = await dbAs('owner');
+    owner = await register(app, { org: 'UP Co', name: 'Owner' });
+    const variant = (await post('/products', { kind: 'service', name: 'Книга', variants: [{ price: 300 }] }).expect(201)).body.variants[0].id;
+    orderId = (await post('/orders', { items: [{ variantId: variant, qty: 1 }] }).expect(201)).body.id;
+  });
+  afterAll(async () => {
+    await db.end();
+    await app.close();
+    up.server.close();
+    delete process.env.UKRPOSHTA_API_URL;
+  });
+
+  it('connects with three tokens and the sender UUID; tokens are never returned', async () => {
+    expect((await put('/shipping-carriers', { kind: 'ukrposhta', bearerEcom: 'ecom-bearer', senderUuid: up.SENDER }).expect(400)).body.error.code).toBe('carrier_key_required');
+    expect((await put('/shipping-carriers', { kind: 'ukrposhta', ...keys, counterpartyToken: 'bad', senderUuid: up.SENDER }).expect(400)).body.error.code).toBe('carrier_key_invalid');
+    expect((await put('/shipping-carriers', { kind: 'ukrposhta', ...keys, senderUuid: '99999999-2222-4333-8444-555555555555' }).expect(400)).body.error.code).toBe('carrier_no_sender');
+    const c = (await put('/shipping-carriers', { kind: 'ukrposhta', ...keys, senderUuid: up.SENDER }).expect(200)).body;
+    expect(c).toMatchObject({ kind: 'ukrposhta', ready: true, senderUuid: up.SENDER, sender: { name: 'ФОП Відправник' } });
+    expect(JSON.stringify(c)).not.toMatch(/ecom-bearer|cp-token|track-bearer/);
+    // blank tokens keep the stored ones
+    await put('/shipping-carriers', { kind: 'ukrposhta', defaultWeight: 1 }).expect(200);
+    expect((await get('/shipping-carriers/available')).body).toEqual([expect.objectContaining({ kind: 'ukrposhta', defaultWeight: 1 })]);
+  });
+
+  it('makes a shipment to a post office by postcode, tracks it and deletes another', async () => {
+    expect((await post(`/orders/${orderId}/shipments`, { ...parcel, postcode: '790' }).expect(400)).body.error.code).toBe('validation_failed');
+    expect((await post(`/orders/${orderId}/shipments`, { ...parcel, length: undefined }).expect(400)).body.error.code).toBe('validation_failed');
+    const s = (await post(`/orders/${orderId}/shipments`, { ...parcel, codAmount: 300 }).expect(201)).body;
+    expect(s).toMatchObject({ carrier: 'ukrposhta', number: '0500000000001', status: 'created', deliveryCost: 55, recipient: { city: { ref: '79000', name: 'Львів' } } });
+    expect(s.trackingUrl).toBe('https://track.ukrposhta.ua/tracking_UA.html?barcode=0500000000001');
+    const sent = up.requests.find((r) => r.method === 'POST' && r.url.startsWith('/ecom/0.0.1/shipments'))!.body;
+    expect(sent).toMatchObject({ sender: { uuid: up.SENDER }, recipient: { uuid: 'rcpt-uuid' }, deliveryType: 'W2W', paidByRecipient: false, postPay: 300,
+      recipientAddressId: 777, parcels: [{ weight: 2000, length: 40, declaredPrice: 300 }] });
+    expect(up.requests.find((r) => r.url === '/ecom/0.0.1/addresses')!.body).toMatchObject({ postcode: '79000', country: 'UA' });
+
+    up.shipments[0]!.event = 21700;
+    expect((await post(`/shipments/${s.id}/refresh`, {}).expect(201)).body).toMatchObject({ status: 'arrived', statusText: 'Надійшло у відділення' });
+    up.shipments[0]!.event = 41000;
+    await db.query('update platform.shipment_tracking set due_at = now() where shipment_id = $1', [s.id]);
+    await app.get(ShippingService).trackDue();
+    expect((await get(`/shipments/${s.id}`)).body).toMatchObject({ status: 'delivered' });
+
+    const other = (await post(`/orders/${orderId}/shipments`, parcel).expect(201)).body;
+    expect((await post(`/shipments/${other.id}/cancel`, {}).expect(201)).body.status).toBe('canceled');
+    expect(up.shipments[1]!.deleted).toBe(true);
+  });
+});

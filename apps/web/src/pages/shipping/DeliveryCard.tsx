@@ -40,20 +40,28 @@ export function DeliveryCard({ order: o }: { order: Order }) {
   const money = useMoney();
   const carriers = useQuery({ queryKey: ['shipping-carriers', 'available'], queryFn: () => api.get<CarrierAvailable[]>('/shipping-carriers/available') });
   const list = useQuery({ queryKey: ['orders', o.id, 'shipments'], queryFn: () => api.get<Shipment[]>(`/orders/${o.id}/shipments`) });
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<CarrierAvailable | null>(null);
   const [canceling, setCanceling] = useState<Shipment | null>(null);
   const reload = () => qc.invalidateQueries({ queryKey: ['orders', o.id, 'shipments'] });
   const refresh = useMutation({ mutationFn: (id: string) => api.post<Shipment>(`/shipments/${id}/refresh`, {}), onSuccess: reload });
   const cancel = useMutation({ mutationFn: (id: string) => api.post<Shipment>(`/shipments/${id}/cancel`, {}), onSuccess: async () => { setCanceling(null); await reload(); } });
-  const carrier = carriers.data?.[0];
-  if (!carrier && !list.data?.length) return null;
+  const available = carriers.data ?? [];
+  if (!available.length && !list.data?.length) return null;
   const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
-  const canCreate = carrier && o.status !== 'canceled' && can('sales.order.ship');
+  const canCreate = o.status !== 'canceled' && can('sales.order.ship');
   return (
     <Card className="p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-slate-900">{t('shipping.title')}</h2>
-        {canCreate && <Button variant="secondary" size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{t('shipping.create')}</Button>}
+        {canCreate && (
+          <div className="flex flex-wrap gap-2">
+            {available.map((c) => (
+              <Button key={c.kind} variant="secondary" size="sm" onClick={() => setCreating(c)}>
+                <Plus className="h-4 w-4" />{available.length > 1 ? t('shipping.createVia', { carrier: t(`shipping.kind_${c.kind}`) }) : t('shipping.create')}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
       {refresh.isError && <Alert tone="error" className="mb-3">{carrierError(t, refresh.error)}</Alert>}
       {!list.data?.length ? <p className="text-sm text-slate-400">{t('shipping.none')}</p> : (
@@ -64,7 +72,7 @@ export function DeliveryCard({ order: o }: { order: Order }) {
                 <Package className="h-4 w-4 text-slate-400" />
                 <a href={s.trackingUrl} target="_blank" rel="noreferrer" className="font-mono font-medium text-brand-600 hover:underline">{s.number}</a>
                 <Badge tone={shipmentTone[s.status]}>{t(`shipping.status_${s.status}`)}</Badge>
-                <span className="text-xs text-slate-500">{t('shipping.kind_novaposhta')}</span>
+                <span className="text-xs text-slate-500">{t(`shipping.kind_${s.carrier}`)}</span>
                 <span className="ml-auto flex gap-1">
                   {s.status !== 'canceled' && s.status !== 'delivered' && s.status !== 'returned' && (
                     <Button variant="ghost" size="sm" loading={refresh.isPending && refresh.variables === s.id} onClick={() => refresh.mutate(s.id)}><RefreshCw className="h-4 w-4" />{t('shipping.refresh')}</Button>
@@ -75,7 +83,7 @@ export function DeliveryCard({ order: o }: { order: Order }) {
               </div>
               {s.statusText && <p className="mt-1 text-xs text-slate-600">{s.statusText}</p>}
               <p className="mt-1 text-xs text-slate-500">
-                {[s.recipient.lastName, s.recipient.firstName].join(' ')} · +{s.recipient.phone} · {s.recipient.city.name}, {s.recipient.warehouse.name}
+                {[s.recipient.lastName, s.recipient.firstName].join(' ')} · +{s.recipient.phone} · {s.carrier === 'ukrposhta' ? t('shipping.postOffice', { postcode: s.recipient.warehouse.ref, city: s.recipient.city.name }) : `${s.recipient.city.name}, ${s.recipient.warehouse.name}`}
               </p>
               <p className="text-xs text-slate-500">
                 {t(`shipping.payer_${s.payer}`)} · {s.weight} {t('shipping.kg')}
@@ -88,7 +96,7 @@ export function DeliveryCard({ order: o }: { order: Order }) {
         </ul>
       )}
       <p className="mt-3 text-xs text-slate-500">{t('shipping.hint')}</p>
-      {creating && carrier && <CreateShipmentDialog order={o} carrier={carrier} onClose={() => setCreating(false)} onDone={reload} />}
+      {creating && <CreateShipmentDialog order={o} carrier={creating} onClose={() => setCreating(null)} onDone={reload} />}
       <ConfirmDialog open={!!canceling} onOpenChange={(x) => !x && setCanceling(null)} title={t('shipping.cancelConfirm', { n: canceling?.number ?? '' })} confirmLabel={t('shipping.cancel')}
         onConfirm={() => canceling && cancel.mutate(canceling.id)} loading={cancel.isPending} error={cancel.error ? carrierError(t, cancel.error) : undefined} />
     </Card>
@@ -102,7 +110,7 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
   const [v, setV] = useState({
     lastName: '', firstName: '', middleName: '', phone: '', payer: carrier.defaultPayer, weight: String(carrier.defaultWeight ?? 1), seats: '1',
     declaredValue: String(Math.round(o.total - o.returnedTotal)), description: carrier.defaultDescription ?? t('shipping.defaultDescription'),
-    cod: due > 0, codAmount: String(due), length: '', width: '', height: '',
+    cod: due > 0, codAmount: String(due), length: '', width: '', height: '', postcode: '', cityName: '',
   });
   const [city, setCity] = useState<PickerItem | null>(null);
   const [wh, setWh] = useState<PickerItem | null>(null);
@@ -115,11 +123,13 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
       return c;
     },
   });
-  const postomat = !!wh && wh.hint === t('shipping.postomat');
+  const up = carrier.kind === 'ukrposhta';
+  const postomat = !up && !!wh && wh.hint === t('shipping.postomat');
   const create = useMutation({
     mutationFn: () => api.post<Shipment>(`/orders/${o.id}/shipments`, {
       carrier: carrier.kind, lastName: v.lastName, firstName: v.firstName, middleName: v.middleName || undefined, phone: v.phone,
-      city: city ? { ref: city.id, name: city.label } : undefined, warehouse: wh ? { ref: wh.id, name: wh.label, postomat } : undefined,
+      ...(up ? { postcode: v.postcode, cityName: v.cityName || undefined, length: v.length || undefined }
+        : { city: city ? { ref: city.id, name: city.label } : undefined, warehouse: wh ? { ref: wh.id, name: wh.label, postomat } : undefined }),
       payer: v.payer, weight: v.weight, seats: v.seats, declaredValue: v.declaredValue || undefined, description: v.description,
       codAmount: v.cod ? v.codAmount : undefined,
       ...(postomat && { length: v.length, width: v.width, height: v.height }),
@@ -129,7 +139,7 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
   const fe = fieldErrors(t, create.error);
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   return (
-    <Dialog open wide onOpenChange={(x) => !x && onClose()} title={t('shipping.createTitle')}
+    <Dialog open wide onOpenChange={(x) => !x && onClose()} title={t(`shipping.createTitle_${carrier.kind}`)}
       footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button loading={create.isPending} onClick={() => create.mutate()}>{t('shipping.create')}</Button></>}>
       <div className="space-y-4">
         {create.isError && !Object.keys(fe).length && <Alert tone="error">{carrierError(t, create.error)}</Alert>}
@@ -139,6 +149,13 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
           <Field label={t('shipping.middleName')} optional={t('common.optional')}>{(p) => <Input {...p} value={v.middleName} onChange={set('middleName')} />}</Field>
         </div>
         <Field label={t('shipping.phone')} error={fe.phone} hint={t('shipping.phoneHint')}>{(p) => <Input {...p} type="tel" value={v.phone} onChange={set('phone')} placeholder="+380 50 123 45 67" />}</Field>
+        {up ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label={t('shipping.postcode')} error={fe.postcode} hint={t('shipping.postcodeHint')}>{(p) => <Input {...p} inputMode="numeric" maxLength={5} value={v.postcode} onChange={set('postcode')} />}</Field>
+            <Field label={t('shipping.city')} optional={t('common.optional')}>{(p) => <Input {...p} value={v.cityName} onChange={set('cityName')} />}</Field>
+            <Field label={t('shipping.longestSide')} error={fe.length}>{(p) => <Input {...p} inputMode="decimal" value={v.length} onChange={set('length')} />}</Field>
+          </div>
+        ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('shipping.city')} error={fe['city'] ?? fe['city.ref']}>{(p) => (
             <RecordPicker id={p.id} value={city} onChange={(c) => { setCity(c); setWh(null); }} search={searchCities} queryKey="np-cities" placeholder={t('shipping.cityPlaceholder')} />
@@ -148,6 +165,7 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
               placeholder={city ? t('shipping.warehousePlaceholder') : t('shipping.cityFirst')} disabled={!city} />
           )}</Field>
         </div>
+        )}
         {postomat && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={t('shipping.length')} error={fe.length}>{(p) => <Input {...p} inputMode="decimal" value={v.length} onChange={set('length')} />}</Field>
@@ -163,7 +181,7 @@ function CreateShipmentDialog({ order: o, carrier, onClose, onDone }: { order: O
             </Select>
           )}</Field>
           <Field label={t('shipping.weight')} error={fe.weight}>{(p) => <Input {...p} inputMode="decimal" value={v.weight} onChange={set('weight')} />}</Field>
-          <Field label={t('shipping.seats')} error={fe.seats}>{(p) => <Input {...p} inputMode="numeric" value={v.seats} onChange={set('seats')} />}</Field>
+          {!up && <Field label={t('shipping.seats')} error={fe.seats}>{(p) => <Input {...p} inputMode="numeric" value={v.seats} onChange={set('seats')} />}</Field>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('shipping.description')} error={fe.description}>{(p) => <Input {...p} value={v.description} onChange={set('description')} />}</Field>

@@ -1,5 +1,6 @@
 import { normalizeUaPhone } from '@crm/shared';
 import { isoDate, npDate, npStatus } from './novaposhta';
+import { upStatus } from './ukrposhta';
 
 describe('Nova Poshta helpers', () => {
   it('normalizes Ukrainian mobile numbers', () => {
@@ -26,5 +27,16 @@ describe('Nova Poshta helpers', () => {
     expect(isoDate('20.12.2026')).toBe('2026-12-20');
     expect(isoDate('2026-12-21 18:00:00')).toBe('2026-12-21');
     expect(isoDate('')).toBeNull();
+  });
+
+  it('maps Ukrposhta events', () => {
+    expect(upStatus(10100)).toBe('created');
+    expect(upStatus(20800)).toBe('in_transit');
+    expect(upStatus(21700)).toBe('arrived');
+    expect(upStatus(41000)).toBe('delivered');
+    expect(upStatus(41000, 10)).toBe('returned');
+    expect(upStatus(31200)).toBe('returning');
+    expect(upStatus(10603)).toBe('canceled');
+    expect(upStatus(undefined)).toBeNull();
   });
 });
