@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import type { Scope } from '@crm/shared';
+import type { Feature, Scope } from '@crm/shared';
 
 export interface RequestContext {
   requestId: string;
@@ -28,6 +28,8 @@ export interface MemberInfo {
   permissions: Set<string>;
   /** Data scope of each held record-level permission (owner/admin: 'all'). */
   scopes: Map<string, Scope>;
+  /** Features of the organization's plan (all when it has no plan). */
+  features: Set<Feature>;
 }
 
 export const requestContext = new AsyncLocalStorage<RequestContext>();

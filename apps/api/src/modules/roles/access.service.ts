@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
-import { isScoped, PERMISSION_CODES, scopeRank, type Scope } from '@crm/shared';
+import { FEATURE_CODES, isScoped, PERMISSION_CODES, permissionsOfFeatures, scopeRank, type Feature, type Scope } from '@crm/shared';
 import { DatabaseService } from '../../db/database.service';
-import { memberRoles, members, rolePermissions, roles } from '../../db/schema';
+import { memberRoles, members, plans, rolePermissions, roles, subscriptions } from '../../db/schema';
 import type { MemberInfo } from '../../common/request-context';
 import { Errors } from '../../common/errors';
 
@@ -38,11 +38,27 @@ export class AccessService {
       .where(and(eq(members.tenantId, tenantId), eq(members.userId, userId)));
     if (!m || m.status !== 'active') return null;
     const grants = await this.grantsOf(m.id, m.isOwner);
+    const features = await this.featuresOf(tenantId);
+    // A feature outside the plan closes its permissions for everyone, the owner included.
+    const closed = permissionsOfFeatures(FEATURE_CODES.filter((f) => !features.has(f)));
+    for (const code of closed) grants.delete(code);
     return {
       id: m.id, tenantId, isOwner: m.isOwner, branchId: m.branchId, departmentId: m.departmentId,
       permissions: new Set(grants.keys()),
       scopes: new Map([...grants].filter(([c]) => isScoped(c))),
+      features,
     };
+  }
+
+  /** Features of the organization's plan; an organization without a subscription has all of them. */
+  async featuresOf(tenantId: string): Promise<Set<Feature>> {
+    const [row] = await this.db.tx
+      .select({ features: plans.features })
+      .from(subscriptions)
+      .innerJoin(plans, eq(plans.id, subscriptions.planId))
+      .where(eq(subscriptions.tenantId, tenantId));
+    if (!row) return new Set(FEATURE_CODES);
+    return new Set(row.features.filter((f): f is Feature => (FEATURE_CODES as string[]).includes(f)));
   }
 
   async grantsOf(memberId: string, isOwner: boolean): Promise<Grants> {

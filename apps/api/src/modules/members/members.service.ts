@@ -9,10 +9,11 @@ import { currentMember } from '../../common/request-context';
 import { AuditService } from '../audit/audit.service';
 import { AccessService } from '../roles/access.service';
 import { StructureService } from '../structure/structure.service';
+import { BillingService } from '../platform/billing.service';
 
 @Injectable()
 export class MembersService {
-  constructor(private readonly db: DatabaseService, private readonly access: AccessService, private readonly audit: AuditService, private readonly structure: StructureService) {}
+  constructor(private readonly db: DatabaseService, private readonly access: AccessService, private readonly audit: AuditService, private readonly structure: StructureService, private readonly billing: BillingService) {}
 
   async list(q?: string, id?: string, filter: { branchId?: string; departmentId?: string } = {}) {
     const tx = this.db.tx;
@@ -86,6 +87,7 @@ export class MembersService {
       if (departmentId !== target.departmentId) { patch.departmentId = departmentId; changes.departmentId = { from: target.departmentId, to: departmentId }; }
     }
     if (input.status !== undefined && input.status !== target.status) {
+      if (input.status === 'active') await this.billing.assertMemberCapacity(actor.tenantId);
       patch.status = input.status;
       changes.status = { from: target.status, to: input.status };
     }

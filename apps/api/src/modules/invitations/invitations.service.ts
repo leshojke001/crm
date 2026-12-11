@@ -10,6 +10,7 @@ import { currentMember } from '../../common/request-context';
 import { hashToken, newToken } from '../../common/tokens';
 import { AuditService } from '../audit/audit.service';
 import { MailService } from '../mail/mail.service';
+import { BillingService } from '../platform/billing.service';
 import { AccessService } from '../roles/access.service';
 
 const TTL_MS = 7 * 86400_000;
@@ -27,6 +28,7 @@ export class InvitationsService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    private readonly billing: BillingService,
   ) {}
 
   /** Pending (not accepted, not revoked) invitations, including expired ones so they can be resent. */
@@ -48,6 +50,7 @@ export class InvitationsService {
     const [pending] = await tx.select({ id: invitations.id }).from(invitations)
       .where(and(eq(invitations.email, input.email), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)));
     if (pending) throw Errors.conflict('invitation_pending');
+    await this.billing.assertMemberCapacity(actor.tenantId);
 
     const token = newToken();
     const [inv] = await tx.insert(invitations).values({
@@ -108,6 +111,7 @@ export class InvitationsService {
       await tx.update(invitations).set({ acceptedAt: new Date(), acceptedMemberId: member.id }).where(eq(invitations.id, inv.id));
       return { tenantId, memberId: member.id };
     }
+    await this.billing.assertMemberCapacity(tenantId);
     if (member) {
       [member] = await tx.update(members).set({ status: 'active', position: inv.position ?? member.position, invitedBy: inv.invitedBy, joinedAt: new Date() })
         .where(eq(members.id, member.id)).returning();

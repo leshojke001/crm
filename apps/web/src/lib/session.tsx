@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isLocale, type PermissionCode, type RegisterInput } from '@crm/shared';
+import { isLocale, type Feature, type PermissionCode, type RegisterInput } from '@crm/shared';
 import i18n, { setLocale } from '@/i18n';
 import { api, onSessionExpired, refreshSession } from './api';
 import type { Me } from './types';
@@ -17,6 +17,8 @@ interface SessionValue {
   /** Re-reads profile, organizations and permissions (after changing them). */
   refreshMe(): Promise<void>;
   can(permission: PermissionCode): boolean;
+  /** The organization's plan includes the feature. */
+  hasFeature(feature: Feature): boolean;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
@@ -78,6 +80,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     can(permission) {
       return !!me?.current?.permissions.includes(permission);
+    },
+    hasFeature(feature) {
+      return !!me?.current?.features.includes(feature);
     },
   }), [status, me, start, signedOut]);
 

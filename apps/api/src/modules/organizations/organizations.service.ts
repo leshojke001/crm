@@ -6,6 +6,7 @@ import { SYSTEM_ROLES, type createOrganizationSchema, type updateOrganizationSch
 import { DatabaseService } from '../../db/database.service';
 import { memberRoles, members, rolePermissions, roles, tenants } from '../../db/schema';
 import { Errors } from '../../common/errors';
+import { BillingService } from '../platform/billing.service';
 import { AuditService } from '../audit/audit.service';
 import { slugify } from './slug';
 
@@ -16,7 +17,7 @@ const publicColumns = {
 
 @Injectable()
 export class OrganizationsService {
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditService) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly billing: BillingService) {}
 
   /** Creates an organization with its system roles and makes the user its owner. Runs in the current transaction. */
   async create(userId: string, input: z.output<typeof createOrganizationSchema>) {
@@ -46,6 +47,7 @@ export class OrganizationsService {
       .values({ tenantId, userId, status: 'active', isOwner: true, joinedAt: new Date() })
       .returning({ id: members.id });
     await tx.insert(memberRoles).values({ tenantId, memberId: owner!.id, roleId: admin!.id });
+    await this.billing.startDefault(tenantId);
     await this.audit.record({ tenantId, actorId: owner!.id, action: 'organization.created', entityType: 'organization', entityId: tenantId, changes: { name: input.name } });
     return tenant;
   }

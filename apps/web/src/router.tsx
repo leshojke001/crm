@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import { createRootRoute, createRoute, createRouter, Link, Outlet } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import type { PermissionCode } from '@crm/shared';
+import type { Feature, PermissionCode } from '@crm/shared';
 import { AppShell } from '@/components/layout/AppShell';
 import { Alert } from '@/components/ui/misc';
 import { useSession } from '@/lib/session';
@@ -27,6 +27,8 @@ import { CallsPage } from '@/pages/telephony/CallsPage';
 import { AutomationPage } from '@/pages/automation/AutomationPage';
 import { AccountingPage } from '@/pages/accounting/AccountingPage';
 import { AnalyticsPage } from '@/pages/analytics/AnalyticsPage';
+import { BillingPage } from '@/pages/billing/BillingPage';
+import { PlatformPage } from '@/pages/platform/PlatformPage';
 import { CatalogSettingsPage } from '@/pages/catalog/CatalogSettingsPage';
 import { ProductPage } from '@/pages/catalog/ProductPage';
 import { ProductsPage } from '@/pages/catalog/ProductsPage';
@@ -50,10 +52,11 @@ import { TeamPage } from '@/pages/team/TeamPage';
 
 /** Renders the page only if the member has the permission (the API enforces it as well). */
 /** The page needs the permission (or any of the listed ones). */
-function guarded(permission: PermissionCode | PermissionCode[], Page: ComponentType) {
+function guarded(permission: PermissionCode | PermissionCode[], Page: ComponentType, feature?: Feature) {
   return function Guarded() {
-    const { can } = useSession();
+    const { can, hasFeature } = useSession();
     const { t } = useTranslation();
+    if (feature && !hasFeature(feature)) return <Alert tone="warning">{t('errors.feature_not_in_plan')}</Alert>;
     return [permission].flat().some((p) => can(p)) ? <Page /> : <Alert tone="warning">{t('errors.permission_denied')}</Alert>;
   };
 }
@@ -95,7 +98,9 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/tasks', component: guarded('task.task.read', TasksPage) }),
     createRoute({ getParentRoute: () => app, path: '/tasks/automation', component: guarded('automation.rule.manage', AutomationPage) }),
     createRoute({ getParentRoute: () => app, path: '/accounting', component: guarded('accounting.journal.read', AccountingPage) }),
-    createRoute({ getParentRoute: () => app, path: '/analytics', component: guarded('sales.order.read', AnalyticsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/analytics', component: guarded('sales.order.read', AnalyticsPage, 'analytics') }),
+    createRoute({ getParentRoute: () => app, path: '/billing', component: guarded('org.settings.read', BillingPage) }),
+    createRoute({ getParentRoute: () => app, path: '/platform', component: PlatformPage }),
     createRoute({ getParentRoute: () => app, path: '/calls', component: guarded('crm.client.read', CallsPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders', component: guarded('sales.order.read', OrdersPage) }),
     createRoute({ getParentRoute: () => app, path: '/orders/new', component: guarded('sales.order.manage', OrderForm) }),

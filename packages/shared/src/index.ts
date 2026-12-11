@@ -17,3 +17,4 @@ export * from './telephony';
 export * from './automation';
 export * from './accounting';
 export * from './analytics';
+export * from './billing';

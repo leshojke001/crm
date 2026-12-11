@@ -2,8 +2,8 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { BarChart3, BookOpen, Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
-import type { PermissionCode } from '@crm/shared';
+import { BarChart3, BookOpen, CreditCard, Crown, Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
+import type { Feature, PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { Avatar, Spinner } from '@/components/ui/misc';
@@ -12,12 +12,12 @@ import { IncomingCalls, useTelephony } from '@/pages/telephony/common';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './AuthLayout';
 
-interface NavItem { to: string; label: string; icon: ComponentType<{ className?: string }>; permission?: PermissionCode | PermissionCode[] }
+interface NavItem { to: string; label: string; icon: ComponentType<{ className?: string }>; permission?: PermissionCode | PermissionCode[]; feature?: Feature; show?: boolean }
 
 /** Main application frame. Only modules that exist and that the user may open are shown. */
 export function AppShell() {
   const { t } = useTranslation();
-  const { status, me, can } = useSession();
+  const { status, me, can, hasFeature } = useSession();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const href = useRouterState({ select: (s) => s.location.href });
@@ -34,7 +34,7 @@ export function AppShell() {
 
   if (status !== 'authenticated' || !me?.current) return <Spinner label={t('app.loading')} className="min-h-full" />;
 
-  const items: NavItem[] = [
+  const items: NavItem[] = ([
     { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard },
     { to: '/clients', label: t('nav.clients'), icon: Contact, permission: 'crm.client.read' },
     { to: '/deals', label: t('nav.deals'), icon: Briefcase, permission: 'crm.deal.read' },
@@ -43,7 +43,7 @@ export function AppShell() {
     { to: '/orders', label: t('nav.orders'), icon: ShoppingCart, permission: 'sales.order.read' },
     { to: '/invoices', label: t('nav.invoices'), icon: Receipt, permission: 'finance.invoice.read' },
     { to: '/accounting', label: t('nav.accounting'), icon: BookOpen, permission: 'accounting.journal.read' },
-    { to: '/analytics', label: t('nav.analytics'), icon: BarChart3, permission: 'sales.order.read' },
+    { to: '/analytics', label: t('nav.analytics'), icon: BarChart3, permission: 'sales.order.read', feature: 'analytics' },
     { to: '/products', label: t('nav.products'), icon: Package, permission: 'catalog.product.read' },
     { to: '/inventory', label: t('nav.inventory'), icon: Warehouse, permission: 'inventory.stock.read' },
     { to: '/team', label: t('nav.team'), icon: Users, permission: 'team.member.read' },
@@ -52,7 +52,9 @@ export function AppShell() {
     { to: '/audit', label: t('nav.audit'), icon: History, permission: 'audit.log.read' },
     { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'finance.provider.manage', 'integration.carrier.manage', 'integration.telephony.manage', 'integration.webhook.manage'] },
     { to: '/settings', label: t('nav.settings'), icon: Building2, permission: 'org.settings.read' },
-  ].filter((i) => !i.permission || [i.permission].flat().some((p) => can(p as PermissionCode))) as NavItem[];
+    { to: '/billing', label: t('nav.billing'), icon: CreditCard, permission: 'org.settings.read' },
+    { to: '/platform', label: t('nav.platform'), icon: Crown, show: me.user.platformAdmin },
+  ] as NavItem[]).filter((i) => (i.show ?? true) && (!i.feature || hasFeature(i.feature)) && (!i.permission || [i.permission].flat().some((p) => can(p as PermissionCode))));
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1 p-3" aria-label={t('nav.menu')}>
