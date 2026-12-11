@@ -162,10 +162,28 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | PATCH | `/warehouses/:id` | Основной склад всегда один; закрыть склад с остатками нельзя. |
 | PATCH | `/stock-levels/:warehouseId/:variantId` | `{minQty}` — минимальный остаток («мало на складе»). |
 | GET | `/stock-movements?productId=&variantId=&warehouseId=&page=&limit=` | Журнал движения (только добавление; отмена документа — обратные записи). |
-| GET | `/stock-documents?kind=&warehouseId=&variantId=&page=&limit=` | Документы с количеством строк, суммой и авторами. |
+| GET | `/stock-documents?kind=receipt\|write_off\|transfer\|count\|shipment\|return&warehouseId=&variantId=&page=&limit=` | Документы с количеством строк, суммой и авторами. |
 | POST | `/stock-documents` | `{kind: receipt\|write_off\|transfer\|count, warehouseId, toWarehouseId? (перемещение), supplierId?, docDate?, supplierRef?, comment?, currency?, lines: [{variantId, qty, unitCost?, lotNumber?, manufacturedOn?, expiresOn?, lotId?, serials?}]}`. Проводится сразу. Приход партийного товара требует `lotNumber`; списание/перемещение без `lotId` берёт партии по сроку годности; инвентаризация задаёт фактическое количество (для партий — с `lotId`). Ошибки строк: `{code, details: {line, available?, serial?}}`, например `insufficient_stock`, `serial_not_in_stock`, `serials_count`. |
 | GET | `/stock-documents/:id` | Документ со строками, партиями, серийными номерами и изменением при инвентаризации. |
 | POST | `/stock-documents/:id/cancel` | Отмена обратными движениями; не выполняется, если товар уже ушёл (`insufficient_stock`). |
+
+## Заказы и возвраты
+
+Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),
+`sales.order.ship` (отгрузка — списывает товар со склада), `sales.return.manage`. Цены — с ПДВ; ПДВ строки
+`= сумма × ставка / (100 + ставка)`; скидка — процент от строки. Все суммы считает сервер.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/orders?q=&status=new\|confirmed\|shipped\|completed\|canceled\|open&companyId=&contactId=&dealId=&ownerId=me\|<id>&from=&to=&page=&limit=` | Поиск по номеру, клиенту, названию и артикулу позиции. |
+| POST | `/orders` | `{companyId?, contactId?, dealId?, warehouseId? (по умолчанию основной), ownerId?, currency?, deliveryAddress?, comment?, items: [{variantId, qty, unitPrice? (по умолчанию цена варианта), discountPct?}]}`. |
+| GET | `/orders/:id` | Заказ с позициями (до отгрузки — с остатком и резервом), историей статусов, возвратами и документом отгрузки. |
+| PATCH | `/orders/:id` | Только в статусах `new` и `confirmed`; при подтверждённом заказе резерв пересчитывается. |
+| POST | `/orders/:id/confirm` | Резервирует товар; `insufficient_stock {line, available}`, если свободного остатка (остаток − резерв) мало и склад не разрешает минус. |
+| POST | `/orders/:id/ship` | `{items?: [{itemId, lotId?, serials?}]}` — для серийных товаров серийные номера обязательны, партия по умолчанию — по сроку годности. Создаёт складской документ `shipment` (отменить его через склад нельзя — `stock_document_of_order`). Новый заказ подтверждается автоматически. |
+| POST | `/orders/:id/complete` | `shipped → completed`. |
+| POST | `/orders/:id/cancel` | `{reason?}`; только до отгрузки, резерв снимается. |
+| POST | `/orders/:id/returns` | `{warehouseId?, reason?, items: [{itemId, qty, restock?, serials?}]}` — не больше отгруженного минус возвращённое (`return_exceeds_shipped`); товар возвращается в те же партии и серийные номера (`serial_not_sold`, если номер не из этого заказа). Сумма возврата — пропорционально сумме строки. |
 
 ## Роли и права
 

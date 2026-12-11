@@ -8,7 +8,7 @@ import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import {
-  branches, companies, inventoryLots, productVariants, products, serialNumbers, stockDocumentLines, stockDocuments, stockLevels,
+  branches, companies, inventoryLots, orders, productVariants, products, serialNumbers, stockDocumentLines, stockDocuments, stockLevels,
   stockLotLevels, stockMovements, units, warehouses,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
@@ -16,6 +16,8 @@ import { memberNames } from '../crm/access';
 import { canSeeCost, nextNumber } from './catalog.service';
 
 type DocInput = z.output<typeof createStockDocumentSchema>;
+/** Shipments and returns are posted by orders, not through the stock documents API. */
+export type PostInput = Omit<DocInput, 'kind'> & { kind: DocInput['kind'] | 'shipment' | 'return'; orderId?: string };
 type Line = DocInput['lines'][number];
 type Warehouse = typeof warehouses.$inferSelect;
 type Reason = (typeof stockMovements.$inferInsert)['reason'];
@@ -160,6 +162,8 @@ export class InventoryService {
     if (!rows.length) return [];
     const tx = this.db.tx;
     const ids = rows.map((r) => r.id);
+    const orderIds = rows.map((r) => r.orderId).filter((x): x is string => !!x);
+    const ords = orderIds.length ? await tx.select({ id: orders.id, number: orders.number }).from(orders).where(inArray(orders.id, orderIds)) : [];
     const [ws, sup, lines] = await Promise.all([
       tx.select({ id: warehouses.id, name: warehouses.name }).from(warehouses),
       tx.select({ id: companies.id, name: companies.name }).from(companies).where(inArray(companies.id, rows.map((r) => r.supplierId).filter((x): x is string => !!x).concat('00000000-0000-0000-0000-000000000000'))),
@@ -175,6 +179,7 @@ export class InventoryService {
         warehouse: { id: r.warehouseId, name: ws.find((w) => w.id === r.warehouseId)?.name ?? null },
         toWarehouse: r.toWarehouseId ? { id: r.toWarehouseId, name: ws.find((w) => w.id === r.toWarehouseId)?.name ?? null } : null,
         supplier: r.supplierId ? { id: r.supplierId, name: sup.find((s) => s.id === r.supplierId)?.name ?? null } : null,
+        order: r.orderId ? { id: r.orderId, number: ords.find((o) => o.id === r.orderId)?.number ?? null } : null,
         supplierRef: r.supplierRef, comment: r.comment, currency: r.currency, lineCount: l?.n ?? 0, totalQty: Number(l?.qty ?? 0),
         ...(cost && { totalCost: l?.cost == null ? null : round4(Number(l.cost)) }),
         createdByName: r.createdBy ? names.get(r.createdBy) ?? null : null,
@@ -216,7 +221,7 @@ export class InventoryService {
   }
 
   /** Posts a stock document: checks every line, changes stock, writes movements. All or nothing. */
-  async post(input: DocInput) {
+  async post(input: PostInput) {
     const tx = this.db.tx;
     const me = currentMember();
     const wh = await this.activeWarehouse(input.warehouseId);
@@ -230,7 +235,7 @@ export class InventoryService {
     const [doc] = await tx.insert(stockDocuments).values({
       tenantId: me.tenantId, kind: input.kind, number, warehouseId: wh.id, toWarehouseId: to?.id ?? null, supplierId: input.supplierId ?? null,
       ...(input.docDate && { docDate: input.docDate }), supplierRef: input.supplierRef ?? null, comment: input.comment ?? null,
-      currency: input.kind === 'receipt' ? input.currency ?? null : null, createdBy: me.id,
+      currency: input.kind === 'receipt' ? input.currency ?? null : null, orderId: input.orderId ?? null, createdBy: me.id,
     }).returning();
     for (const [i, line] of input.lines.entries()) {
       const n = i + 1;
@@ -245,6 +250,8 @@ export class InventoryService {
       const ctx = { doc: doc!, lineId: row!.id, n };
       if (input.kind === 'receipt') await this.receive(ctx, wh, v, line, input.supplierId ?? null);
       else if (input.kind === 'count') await this.count(ctx, wh, v, line);
+      else if (input.kind === 'shipment') await this.issue(ctx, wh, null, v, line, 'sale');
+      else if (input.kind === 'return') await this.giveBack(ctx, wh, v, line, input.orderId!);
       else await this.issue(ctx, wh, to, v, line);
     }
     await this.audit.record({
@@ -261,6 +268,7 @@ export class InventoryService {
     const [doc] = await tx.select().from(stockDocuments).where(eq(stockDocuments.id, id)).for('update');
     if (!doc) throw Errors.notFound('stock_document_not_found');
     if (doc.status === 'canceled') throw Errors.conflict('stock_document_canceled');
+    if (doc.orderId) throw Errors.conflict('stock_document_of_order');
     const moves = await tx.select().from(stockMovements).where(eq(stockMovements.documentId, id)).orderBy(asc(stockMovements.createdAt));
     const whs = new Map((await tx.select().from(warehouses)).map((w) => [w.id, w]));
     const lines = await tx.select({ id: stockDocumentLines.id, lineNo: stockDocumentLines.lineNo }).from(stockDocumentLines).where(eq(stockDocumentLines.documentId, id));
@@ -326,9 +334,9 @@ export class InventoryService {
   }
 
   /** Write-off or transfer: takes goods out of `wh` (and puts them into `to`). Lots: the given one, or first-expiring first. */
-  private async issue(ctx: Ctx, wh: Warehouse, to: Warehouse | null, v: VariantInfo, line: Line) {
+  private async issue(ctx: Ctx, wh: Warehouse, to: Warehouse | null, v: VariantInfo, line: Line, reason?: Reason) {
     const tx = this.db.tx;
-    const out: Reason = to ? 'transfer_out' : 'write_off';
+    const out: Reason = reason ?? (to ? 'transfer_out' : 'write_off');
     if (v.tracking === 'serial') {
       const serials = this.serialsOf(line, ctx.n);
       if (serials.length !== line.qty) throw lineError('serials_count', ctx.n);
@@ -337,7 +345,7 @@ export class InventoryService {
         if (!s || s.status !== 'in_stock' || s.warehouseId !== wh.id) throw lineError('serial_not_in_stock', ctx.n, { serial });
         await this.change(ctx, wh, v.id, -1, out, { serialId: s.id, unitCost: s.unitCost });
         if (to) await this.change(ctx, to, v.id, 1, 'transfer_in', { serialId: s.id, unitCost: s.unitCost });
-        await tx.update(serialNumbers).set(to ? { warehouseId: to.id } : { status: 'written_off', warehouseId: null }).where(eq(serialNumbers.id, s.id));
+        await tx.update(serialNumbers).set(to ? { warehouseId: to.id } : { status: out === 'sale' ? 'sold' : 'written_off', warehouseId: null }).where(eq(serialNumbers.id, s.id));
       }
       return;
     }
@@ -360,6 +368,57 @@ export class InventoryService {
     }
     await this.change(ctx, wh, v.id, -line.qty, out, {});
     if (to) await this.change(ctx, to, v.id, line.qty, 'transfer_in', {});
+  }
+
+  /** Customer return: goods come back into the lots / serial numbers this order shipped. */
+  private async giveBack(ctx: Ctx, wh: Warehouse, v: VariantInfo, line: Line, orderId: string) {
+    const tx = this.db.tx;
+    const ofOrder = and(eq(stockDocuments.orderId, orderId), eq(stockMovements.variantId, v.id));
+    if (v.tracking === 'serial') {
+      const serials = this.serialsOf(line, ctx.n);
+      if (serials.length !== line.qty) throw lineError('serials_count', ctx.n);
+      for (const serial of serials) {
+        const [s] = await tx.select().from(serialNumbers).where(and(eq(serialNumbers.variantId, v.id), sql`lower(${serialNumbers.serial}) = ${serial.toLowerCase()}`)).for('update');
+        const [shipped] = s ? await tx.select({ id: stockMovements.id }).from(stockMovements).innerJoin(stockDocuments, eq(stockDocuments.id, stockMovements.documentId))
+          .where(and(ofOrder, eq(stockMovements.serialId, s.id), eq(stockMovements.reason, 'sale'))).limit(1) : [];
+        if (!s || s.status !== 'sold' || !shipped) throw lineError('serial_not_sold', ctx.n, { serial });
+        await this.change(ctx, wh, v.id, 1, 'return', { serialId: s.id, unitCost: s.unitCost });
+        await tx.update(serialNumbers).set({ status: 'in_stock', warehouseId: wh.id }).where(eq(serialNumbers.id, s.id));
+      }
+      return;
+    }
+    if (v.tracking === 'lot') {
+      // what this order shipped from each lot and has not got back yet
+      const rows = await tx.select({ lotId: stockMovements.lotId, net: sql<string>`sum(${stockMovements.qty})`, unitCost: inventoryLots.unitCost })
+        .from(stockMovements).innerJoin(stockDocuments, eq(stockDocuments.id, stockMovements.documentId)).innerJoin(inventoryLots, eq(inventoryLots.id, stockMovements.lotId))
+        .where(and(ofOrder, inArray(stockMovements.reason, ['sale', 'return']))).groupBy(stockMovements.lotId, inventoryLots.unitCost, inventoryLots.expiresOn)
+        .orderBy(sql`${inventoryLots.expiresOn} desc nulls first`);
+      let left = line.qty;
+      for (const r of rows) {
+        const out = round4(-Number(r.net));
+        if (left <= 0 || out <= 0) continue;
+        const take = round4(Math.min(left, out));
+        await this.change(ctx, wh, v.id, take, 'return', { lotId: r.lotId, unitCost: r.unitCost });
+        left = round4(left - take);
+      }
+      if (left > 0) throw lineError('return_exceeds_shipped', ctx.n);
+      return;
+    }
+    await this.change(ctx, wh, v.id, line.qty, 'return', {});
+  }
+
+  /** Changes the reserved quantity of a variant in a warehouse (orders reserve goods when confirmed). */
+  async reserve(warehouseId: string, variantId: string, qty: number) {
+    const me = currentMember();
+    await this.db.tx.insert(stockLevels).values({ tenantId: me.tenantId, warehouseId, variantId, reserved: Math.max(0, qty) })
+      .onConflictDoUpdate({ target: [stockLevels.tenantId, stockLevels.warehouseId, stockLevels.variantId], set: { reserved: sql`greatest(0, ${stockLevels.reserved} + ${qty})` } });
+  }
+
+  /** On hand and reserved, locked for the rest of the transaction. */
+  async levelFor(warehouseId: string, variantId: string) {
+    const [l] = await this.db.tx.select({ onHand: stockLevels.onHand, reserved: stockLevels.reserved }).from(stockLevels)
+      .where(and(eq(stockLevels.warehouseId, warehouseId), eq(stockLevels.variantId, variantId))).for('update');
+    return l ?? { onHand: 0, reserved: 0 };
   }
 
   /** Stock count: sets the counted quantity (of a lot for lot goods). */

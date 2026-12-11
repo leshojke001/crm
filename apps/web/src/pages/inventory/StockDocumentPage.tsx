@@ -49,7 +49,7 @@ export function StockDocumentPage() {
             <h1 className="text-2xl font-semibold text-slate-900">{t('inventory.docTitle', { kind: t(`inventory.kind_${d.kind}`), n: d.number })}</h1>
             <div className="mt-2"><Badge tone={d.status === 'posted' ? 'green' : 'red'}>{t(`inventory.status_${d.status}`)}</Badge></div>
           </div>
-          {d.status === 'posted' && can('inventory.document.cancel') && (
+          {d.status === 'posted' && !d.order && can('inventory.document.cancel') && (
             <Button variant="secondary" onClick={() => setCanceling(true)}><Ban className="h-4 w-4 text-red-600" />{t('inventory.cancel')}</Button>
           )}
         </div>
@@ -61,6 +61,7 @@ export function StockDocumentPage() {
             <InfoRow label={d.kind === 'transfer' ? t('inventory.from') : t('inventory.warehouse')}>{d.warehouse.name}</InfoRow>
             {d.toWarehouse && <InfoRow label={t('inventory.to')}>{d.toWarehouse.name}</InfoRow>}
             {d.supplier && <InfoRow label={t('inventory.supplier')}><Link to="/clients/companies/$id" params={{ id: d.supplier.id }} className="text-brand-600 hover:underline">{d.supplier.name}</Link></InfoRow>}
+            {d.order && <InfoRow label={t('orders.title')}><Link to="/orders/$id" params={{ id: d.order.id }} className="text-brand-600 hover:underline">{t('inventory.orderRef', { n: d.order.number })}</Link></InfoRow>}
             {d.supplierRef && <InfoRow label={t('inventory.supplierRef')}>{d.supplierRef}</InfoRow>}
             <InfoRow label={t('inventory.createdBy')}>{dateTime.format(new Date(d.createdAt))}{d.createdByName && ` · ${d.createdByName}`}</InfoRow>
             {d.canceledAt && <InfoRow label={t('inventory.canceledBy')}>{dateTime.format(new Date(d.canceledAt))}{d.canceledByName && ` · ${d.canceledByName}`}</InfoRow>}

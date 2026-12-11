@@ -16,6 +16,7 @@ import { CompanyDialog, ContactDialog } from './forms';
 import { Timeline } from './Timeline';
 import { DealsSection } from '../deals/common';
 import { TasksSection } from '../tasks/common';
+import { OrdersSection } from '../orders/common';
 
 function useRecord<T>(kind: 'companies' | 'contacts') {
   const { id } = useParams({ strict: false }) as { id: string };
@@ -139,6 +140,7 @@ export function CompanyPage() {
           </Card>
           <DealsSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
           <TasksSection filter="companyId" preset={{ company: { id, label: c.name } }} canCreate />
+          <OrdersSection filter="companyId" id={id} />
         </div>
         <div className="lg:col-span-3"><Timeline refKey="companyId" id={id} canWrite={c.canEdit} /></div>
       </div>
@@ -231,6 +233,7 @@ export function ContactPage() {
         </Card>
         <DealsSection filter="contactId" preset={{ contact: { id, label: name }, ...(c.companies[0] && { company: { id: c.companies[0].id, label: c.companies[0].name } }) }} canCreate />
         <TasksSection filter="contactId" preset={{ contact: { id, label: name } }} canCreate />
+        <OrdersSection filter="contactId" id={id} />
         </div>
         <div className="lg:col-span-3"><Timeline refKey="contactId" id={id} canWrite={c.canEdit} /></div>
       </div>
