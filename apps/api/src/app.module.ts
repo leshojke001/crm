@@ -19,6 +19,7 @@ import { StructureModule } from './modules/structure/structure.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { OrdersModule } from './modules/orders/orders.module';
+import { FinanceModule } from './modules/finance/finance.module';
 import { UsersModule } from './modules/users/users.module';
 
 @Module({
@@ -36,6 +37,7 @@ import { UsersModule } from './modules/users/users.module';
     CrmModule,
     CatalogModule,
     OrdersModule,
+    FinanceModule,
     MembersModule,
     InvitationsModule,
   ],

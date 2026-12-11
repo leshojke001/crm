@@ -3,11 +3,11 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ArrowLeft, Ban, Check, CheckCheck, Pencil, Truck, Undo2 } from 'lucide-react';
+import { ArrowLeft, Ban, Banknote, Check, CheckCheck, FileText, Pencil, Truck, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
-import { Alert, Card, Spinner } from '@/components/ui/misc';
+import { Alert, Badge, Card, Spinner } from '@/components/ui/misc';
 import { useToast } from '@/components/ui/toast';
 import { api, ApiError } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
@@ -17,6 +17,7 @@ import { InfoRow } from '../clients/common';
 import { useQty } from '../catalog/common';
 import { useMoney } from '../deals/common';
 import { OrderStatusBadge } from './common';
+import { InvoiceStatusBadge, PaymentDialog } from '../invoices/common';
 
 /** Error text that names the order line, as the API reports stock problems per line. */
 function lineErrorText(t: TFunction, err: unknown) {
@@ -37,10 +38,15 @@ export function OrderPage() {
   const qty = useQty();
   const q = useQuery({ queryKey: ['orders', 'card', id], queryFn: () => api.get<Order>(`/orders/${id}`) });
   const [dialog, setDialog] = useState<'ship' | 'return' | 'cancel' | null>(null);
-  const refresh = () => Promise.all(['orders', 'products', 'stock-documents'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const [refundFor, setRefundFor] = useState<Order['returns'][number] | null>(null);
+  const refresh = () => Promise.all(['orders', 'products', 'stock-documents', 'invoices', 'payments'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const act = useMutation({
     mutationFn: (a: 'confirm' | 'complete' | 'ship') => api.post<Order>(`/orders/${id}/${a}`, {}),
     onSuccess: async () => { toast(t('common.saved')); await refresh(); },
+  });
+  const invoice = useMutation({
+    mutationFn: () => api.post<{ id: string }>('/invoices', { orderId: id }),
+    onSuccess: async (inv) => { await refresh(); void navigate({ to: '/invoices/$id', params: { id: inv.id } }); },
   });
   if (q.isPending) return <Spinner />;
   if (q.isError) return <Alert tone="error">{errorMessage(t, q.error)}</Alert>;
@@ -60,6 +66,7 @@ export function OrderPage() {
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <OrderStatusBadge status={o.status} />
               <span className="text-lg font-semibold text-slate-800">{money(o.total, o.currency)}</span>
+              {o.invoiced > 0 && <Badge tone={o.paymentStatus === 'paid' ? 'green' : o.paymentStatus === 'partially_paid' ? 'amber' : 'gray'}>{t(`invoices.paymentStatus_${o.paymentStatus}`)}</Badge>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -67,12 +74,16 @@ export function OrderPage() {
             {open && can('sales.order.ship') && <Button onClick={() => (needsShipDialog ? setDialog('ship') : act.mutate('ship'))} loading={act.isPending && act.variables === 'ship'}><Truck className="h-4 w-4" />{t('orders.ship')}</Button>}
             {o.status === 'shipped' && can('sales.order.manage') && <Button variant="secondary" onClick={() => act.mutate('complete')}><CheckCheck className="h-4 w-4 text-emerald-600" />{t('orders.complete')}</Button>}
             {(o.status === 'shipped' || o.status === 'completed') && returnable && can('sales.return.manage') && <Button variant="secondary" onClick={() => setDialog('return')}><Undo2 className="h-4 w-4" />{t('orders.return')}</Button>}
+            {o.status !== 'canceled' && !o.invoices.some((x) => x.status !== 'void') && can('finance.invoice.manage') && (
+              <Button variant="secondary" loading={invoice.isPending} onClick={() => invoice.mutate()}><FileText className="h-4 w-4" />{t('invoices.fromOrder')}</Button>
+            )}
             {open && can('sales.order.manage') && <Button variant="secondary" onClick={() => void navigate({ to: '/orders/$id/edit', params: { id } })}><Pencil className="h-4 w-4" />{t('common.edit')}</Button>}
             {open && can('sales.order.manage') && <Button variant="danger-ghost" onClick={() => setDialog('cancel')}><Ban className="h-4 w-4" />{t('orders.cancel')}</Button>}
           </div>
         </div>
       </div>
       {act.error && <Alert tone="error" className="mb-4">{lineErrorText(t, act.error)}</Alert>}
+      {invoice.error && <Alert tone="error" className="mb-4">{errorMessage(t, invoice.error)}</Alert>}
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6">
           <Card className="p-5">
@@ -85,6 +96,11 @@ export function OrderPage() {
               {o.deal && <InfoRow label={t('orders.deal')}><Link to="/deals/$id" params={{ id: o.deal.id }} className="text-brand-600 hover:underline">{o.deal.title}</Link></InfoRow>}
               <InfoRow label={t('orders.warehouse')}>{o.warehouse.name}</InfoRow>
               {o.shipment && <InfoRow label={t('orders.shipped')}><Link to="/inventory/documents/$id" params={{ id: o.shipment.id }} className="text-brand-600 hover:underline">{t('orders.shipment', { n: o.shipment.number })}</Link></InfoRow>}
+              {o.invoices.map((x) => (
+                <InfoRow key={x.id} label={t('invoices.invoicesTab')}>
+                  <Link to="/invoices/$id" params={{ id: x.id }} className="text-brand-600 hover:underline">{t('invoices.invoiceTitle', { n: x.number })}</Link> <InvoiceStatusBadge status={x.status} />
+                </InfoRow>
+              ))}
               {o.deliveryAddress && <InfoRow label={t('orders.deliveryAddress')}>{o.deliveryAddress}</InfoRow>}
               <InfoRow label={t('orders.owner')}>{o.ownerName ?? '—'}</InfoRow>
               <InfoRow label={t('orders.created')}>{dateTime.format(new Date(o.orderedAt))}{o.createdByName && ` · ${o.createdByName}`}</InfoRow>
@@ -156,7 +172,11 @@ export function OrderPage() {
                     </div>
                     <div className="text-xs text-slate-500">
                       {dateTime.format(new Date(r.createdAt))}{r.by && ` · ${r.by}`}{r.reason && ` · ${r.reason}`}
+                      {r.refunded > 0 && <span className="text-emerald-700"> · {t('invoices.refunded', { amount: money(r.refunded, o.currency) })}</span>}
                     </div>
+                    {r.refunded < r.refundAmount && can('finance.payment.create') && (
+                      <Button variant="ghost" size="sm" className="mt-1" onClick={() => setRefundFor(r)}><Banknote className="h-4 w-4" />{t('invoices.refund')}</Button>
+                    )}
                     <ul className="mt-1 text-xs text-slate-600">
                       {r.items.map((x) => {
                         const it = o.items.find((i) => i.id === x.itemId);
@@ -172,6 +192,8 @@ export function OrderPage() {
       </div>
       {dialog === 'ship' && <ShipDialog order={o} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'return' && <ReturnDialog order={o} onClose={() => setDialog(null)} onDone={refresh} />}
+      {refundFor && <PaymentDialog target={{ returnId: refundFor.id }} title={t('invoices.refundTitle', { n: refundFor.number })} due={Math.round((refundFor.refundAmount - refundFor.refunded) * 100) / 100}
+        currency={o.currency} onClose={() => setRefundFor(null)} onDone={refresh} />}
       {dialog === 'cancel' && <CancelDialog order={o} onClose={() => setDialog(null)} onDone={refresh} />}
     </>
   );

@@ -6,13 +6,14 @@ import { AppError, Errors } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import {
-  companies, contacts, deals, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, tenants, units, warehouses,
+  companies, contacts, deals, invoices, orderItems, orders, orderStatusHistory, productVariants, products, returnItems, returns, stockDocuments, tenants, units, warehouses,
   type OrderStatus,
 } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
 import { assertActiveMember, likePattern, memberNames, requireClient } from '../crm/access';
 import { nextNumber } from '../catalog/catalog.service';
 import { InventoryService } from '../catalog/inventory.service';
+import { FinanceService } from '../finance/finance.service';
 
 type ItemInput = z.output<typeof createOrderSchema>['items'][number];
 type Order = typeof orders.$inferSelect;
@@ -22,7 +23,7 @@ const itemError = (code: string, line: number, extra: Record<string, unknown> = 
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService) {}
+  constructor(private readonly db: DatabaseService, private readonly audit: AuditService, private readonly inventory: InventoryService, private readonly finance: FinanceService) {}
 
   // ---------------------------------------------------------------- reading
   async list(q: z.output<typeof orderListQuerySchema>) {
@@ -65,8 +66,11 @@ export class OrdersService {
       tx.select({ id: orderItems.orderId, n: count() }).from(orderItems).where(inArray(orderItems.orderId, rows.map((r) => r.id))).groupBy(orderItems.orderId),
     ]);
     const names = await memberNames(this.db, rows.flatMap((r) => [r.ownerId, r.createdBy]));
+    const money = await this.finance.orderPayments(rows.map((r) => r.id));
     return rows.map((r) => {
       const c = ps.find((x) => x.id === r.contactId);
+      const m = money.get(r.id) ?? { invoiced: 0, paid: 0 };
+      const due = r2(r.total - r.returnedTotal);
       return {
         id: r.id, number: r.number, status: r.status, currency: r.currency, subtotal: r.subtotal, discountTotal: r.discountTotal, taxTotal: r.taxTotal,
         total: r.total, returnedTotal: r.returnedTotal, orderedAt: r.orderedAt, deliveryAddress: r.deliveryAddress, comment: r.comment,
@@ -75,7 +79,8 @@ export class OrdersService {
         deal: r.dealId ? { id: r.dealId, title: ds.find((x) => x.id === r.dealId)?.title ?? null } : null,
         warehouse: { id: r.warehouseId, name: ws.find((w) => w.id === r.warehouseId)?.name ?? null },
         ownerId: r.ownerId, ownerName: r.ownerId ? names.get(r.ownerId) ?? null : null, createdByName: r.createdBy ? names.get(r.createdBy) ?? null : null,
-        itemCount: cnt.find((x) => x.id === r.id)?.n ?? 0,
+        itemCount: cnt.find((x) => x.id === r.id)?.n ?? 0, invoiced: m.invoiced, paid: m.paid,
+        paymentStatus: (m.paid <= 0 ? (due > 0 ? 'unpaid' : 'paid') : m.paid < due ? 'partially_paid' : 'paid') as 'unpaid' | 'partially_paid' | 'paid',
         confirmedAt: r.confirmedAt, shippedAt: r.shippedAt, completedAt: r.completedAt, canceledAt: r.canceledAt, cancelReason: r.cancelReason,
       };
     });
@@ -94,6 +99,9 @@ export class OrdersService {
     const [shipment] = await tx.select({ id: stockDocuments.id, number: stockDocuments.number }).from(stockDocuments)
       .where(and(eq(stockDocuments.orderId, id), eq(stockDocuments.kind, 'shipment')));
     const names = await memberNames(this.db, [...hist.map((h) => h.changedBy), ...rets.map((r) => r.createdBy)]);
+    const refunded = await this.finance.refunds(rets.map((r) => r.id));
+    const invs = await tx.select({ id: invoices.id, number: invoices.number, status: invoices.status, total: invoices.total, amountPaid: invoices.amountPaid })
+      .from(invoices).where(eq(invoices.orderId, id)).orderBy(asc(invoices.number));
     // what can be shipped now, for the shipment dialog
     const levels = o.status === 'new' || o.status === 'confirmed'
       ? await Promise.all(items.map((x) => (x.kind === 'goods' ? this.inventory.levelFor(o.warehouseId, x.i.variantId) : null)))
@@ -109,10 +117,11 @@ export class OrdersService {
       history: hist.map((h) => ({ from: h.fromStatus, to: h.toStatus, comment: h.comment, at: h.changedAt, by: h.changedBy ? names.get(h.changedBy) ?? null : null })),
       returns: rets.map((r) => ({
         id: r.id, number: r.number, reason: r.reason, refundAmount: r.refundAmount, createdAt: r.createdAt, by: r.createdBy ? names.get(r.createdBy) ?? null : null,
-        stockDocumentId: r.stockDocumentId,
+        stockDocumentId: r.stockDocumentId, refunded: refunded.get(r.id) ?? 0,
         items: retItems.filter((x) => x.returnId === r.id).map((x) => ({ itemId: x.orderItemId, qty: x.qty, restock: x.restock, amount: x.amount, serials: x.serials })),
       })),
       shipment: shipment ?? null,
+      invoices: invs,
     };
   }
 
