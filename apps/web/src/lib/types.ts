@@ -323,3 +323,15 @@ export interface Integration {
   /** only right after creation or key rotation */
   apiKey?: string;
 }
+
+export interface Webhook {
+  id: string; url: string; description: string | null; events: string[]; isActive: boolean; disabledReason: string | null; failureCount: number;
+  lastSuccessAt: string | null; lastFailureAt: string | null; createdAt: string; week: { delivered: number; failed: number; pending: number };
+  /** only right after creation or rotation */
+  secret?: string;
+}
+
+export interface WebhookDelivery {
+  id: string; eventId: string; eventType: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; nextAttemptAt: string | null;
+  responseStatus: number | null; responseBody: string | null; error: string | null; createdAt: string; deliveredAt: string | null; payload: unknown;
+}

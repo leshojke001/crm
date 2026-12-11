@@ -15,19 +15,31 @@ export interface AuditEntry {
   tenantId?: string;
 }
 
+/** Called for every recorded entry, in the same transaction (e.g. to queue webhooks). */
+export type AuditListener = (entry: AuditEntry & { tenantId: string; actorId: string | null; occurredAt: Date }) => Promise<void>;
+
 @Injectable()
 export class AuditService {
+  private readonly listeners: AuditListener[] = [];
+
   constructor(private readonly db: DatabaseService) {}
+
+  subscribe(listener: AuditListener) {
+    this.listeners.push(listener);
+  }
 
   /** Appends to the audit log in the current transaction (rolled back together with the change). */
   async record(entry: AuditEntry): Promise<void> {
     const ctx = requestContext.getStore();
     const tenantId = entry.tenantId ?? ctx?.member?.tenantId;
     if (!tenantId) throw new Error('Audit entry without organization');
+    const actorId = entry.actorId === undefined ? (ctx?.member?.id ?? null) : entry.actorId;
+    const occurredAt = new Date();
     await this.db.tx.insert(auditLog).values({
       tenantId,
+      occurredAt,
       actorType: 'member',
-      actorId: entry.actorId === undefined ? (ctx?.member?.id ?? null) : entry.actorId,
+      actorId,
       action: entry.action,
       entityType: entry.entityType,
       entityId: entry.entityId,
@@ -36,6 +48,7 @@ export class AuditService {
       userAgent: ctx?.userAgent ?? null,
       requestId: ctx?.requestId ?? null,
     });
+    for (const l of this.listeners) await l({ ...entry, tenantId, actorId, occurredAt });
   }
 
   async list(limit: number, cursor?: string) {

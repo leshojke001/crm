@@ -19,4 +19,5 @@ Object.assign(process.env, {
   AUTH_RATE_LIMIT_PER_MINUTE: '10000',
   API_RATE_LIMIT_PER_MINUTE: '100000',
   LOGIN_MAX_FAILED_ATTEMPTS: '5',
+  WORKER_ENABLED: 'false',
 });

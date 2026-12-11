@@ -11,7 +11,7 @@ import { RemindersBell } from '@/pages/tasks/RemindersBell';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './AuthLayout';
 
-interface NavItem { to: string; label: string; icon: ComponentType<{ className?: string }>; permission?: PermissionCode }
+interface NavItem { to: string; label: string; icon: ComponentType<{ className?: string }>; permission?: PermissionCode | PermissionCode[] }
 
 /** Main application frame. Only modules that exist and that the user may open are shown. */
 export function AppShell() {
@@ -45,9 +45,9 @@ export function AppShell() {
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },
     { to: '/audit', label: t('nav.audit'), icon: History, permission: 'audit.log.read' },
-    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: 'integration.shop.manage' },
+    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'integration.webhook.manage'] },
     { to: '/settings', label: t('nav.settings'), icon: Building2, permission: 'org.settings.read' },
-  ].filter((i) => !i.permission || can(i.permission as PermissionCode)) as NavItem[];
+  ].filter((i) => !i.permission || [i.permission].flat().some((p) => can(p as PermissionCode))) as NavItem[];
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1 p-3" aria-label={t('nav.menu')}>

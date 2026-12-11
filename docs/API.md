@@ -220,6 +220,25 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 выполняются в его организации от имени ответственного сотрудника; лимит — 120 запросов в минуту. Ошибка приёма
 заказа запоминается в `lastError`. Заказ: `source` (`manual` | `opencart`), `externalNumber` — номер в магазине.
 
+## Вебхуки
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/webhooks/events` | 🏢 (`integration.webhook.manage`) | Список событий. |
+| GET | `/webhooks` | 🏢 (`integration.webhook.manage`) | Адреса: `events`, `isActive`, `failureCount`, `disabledReason`, `week{delivered,failed,pending}`. |
+| POST | `/webhooks` | 🏢 (`integration.webhook.manage`) | `{url, description?, events: ['order.created' \| 'order.*' \| '*']}` → + `secret` (один раз). |
+| PATCH | `/webhooks/:id` | 🏢 (`integration.webhook.manage`) | `{url?, description?, events?, isActive?}`; включение сбрасывает счётчик неудач. |
+| POST | `/webhooks/:id/secret` | 🏢 (`integration.webhook.manage`) | Новый секрет (+ `secret`). |
+| POST | `/webhooks/:id/test` | 🏢 (`integration.webhook.manage`) | Ставит в очередь событие `webhook.test`. |
+| GET | `/webhooks/:id/deliveries?status=&limit=` | 🏢 (`integration.webhook.manage`) | Последние отправки с телом, ответом и ошибкой. |
+| POST | `/webhooks/deliveries/:id/retry` | 🏢 (`integration.webhook.manage`) | Повтор неудачной отправки. |
+| DELETE | `/webhooks/:id` | 🏢 (`integration.webhook.manage`) | |
+
+Тело события: `{id, type, occurredAt, organizationId, entity{type,id}, actor{memberId}, data (изменения), object
+(запись как в GET API, для удалений — null)}`. Подпись: `X-Andq-Signature: sha256=<hex HMAC-SHA256(secret,
+"<X-Andq-Timestamp>.<тело>")>`; проверяйте её и отбрасывайте запросы со временем старше 5 минут. Успех — ответ 2xx за
+10 секунд. Одно событие может прийти повторно (сеть) — используйте `X-Andq-Event-Id` для защиты от дублей.
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

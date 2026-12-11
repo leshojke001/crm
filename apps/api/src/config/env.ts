@@ -28,10 +28,17 @@ const envSchema = z
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(10),
     LOGIN_MAX_FAILED_ATTEMPTS: z.coerce.number().int().positive().default(10),
     LOGIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
+    /** Key for secrets kept in the database (webhook signing secrets). Default: derived from JWT_SECRET. */
+    DATA_ENCRYPTION_KEY: z.string().min(32, 'DATA_ENCRYPTION_KEY must be at least 32 characters').optional(),
+    /** Background jobs in this process (webhook delivery). Turn off on extra API replicas if you run a separate worker. */
+    WORKER_ENABLED: bool.default(true),
+    /** Webhooks to private / local addresses (development only; refused in production). */
+    WEBHOOKS_ALLOW_PRIVATE: bool.optional(),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production') {
       if (env.MAIL_TRANSPORT !== 'smtp') ctx.addIssue({ code: 'custom', path: ['MAIL_TRANSPORT'], message: 'must be smtp in production' });
+      if (env.WEBHOOKS_ALLOW_PRIVATE) ctx.addIssue({ code: 'custom', path: ['WEBHOOKS_ALLOW_PRIVATE'], message: 'not allowed in production' });
       if (env.ALLOW_PRIVILEGED_DB_ROLE) ctx.addIssue({ code: 'custom', path: ['ALLOW_PRIVILEGED_DB_ROLE'], message: 'not allowed in production' });
     }
     if (env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_URL) {
@@ -42,7 +49,7 @@ const envSchema = z
     }
   });
 
-export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean; corsOrigins: string[] };
+export type Env = z.infer<typeof envSchema> & { COOKIE_SECURE: boolean; WEBHOOKS_ALLOW_PRIVATE: boolean; corsOrigins: string[] };
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);
@@ -54,6 +61,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return {
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    WEBHOOKS_ALLOW_PRIVATE: env.WEBHOOKS_ALLOW_PRIVATE ?? env.NODE_ENV !== 'production',
     corsOrigins: env.CORS_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean),
   };
 }

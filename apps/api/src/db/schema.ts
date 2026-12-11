@@ -853,3 +853,44 @@ export const integrationKeys = platform.table('integration_keys', {
   integrationId: uuid('integration_id').notNull(),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- webhooks (0012)
+export const webhookEndpoints = app.table('webhook_endpoints', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  url: text('url').notNull(),
+  description: text('description'),
+  events: text('events').array().notNull(),
+  secretEnc: bytea('secret_enc').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  failureCount: integer('failure_count').notNull().default(0),
+  disabledReason: text('disabled_reason'),
+  lastSuccessAt: ts('last_success_at'),
+  lastFailureAt: ts('last_failure_at'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const webhookDeliveries = app.table('webhook_deliveries', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  endpointId: uuid('endpoint_id').notNull(),
+  eventId: uuid('event_id').notNull(),
+  eventType: text('event_type').notNull(),
+  payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+  status: text('status').$type<'pending' | 'delivered' | 'failed'>().notNull().default('pending'),
+  attempts: integer('attempts').notNull().default(0),
+  nextAttemptAt: ts('next_attempt_at'),
+  responseStatus: integer('response_status'),
+  responseBody: text('response_body'),
+  error: text('error'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  deliveredAt: ts('delivered_at'),
+}, pk);
+
+export const webhookQueue = platform.table('webhook_queue', {
+  deliveryId: uuid('delivery_id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  dueAt: ts('due_at').notNull().defaultNow(),
+});
