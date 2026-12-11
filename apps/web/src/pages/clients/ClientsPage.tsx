@@ -15,7 +15,7 @@ import { contactName, TagBadge, useTags } from './common';
 import { CompanyDialog, ContactDialog } from './forms';
 
 type Tab = 'companies' | 'contacts';
-interface Search { tab?: Tab; q?: string; tagId?: string; owner?: string; kind?: string; sort?: string; page?: number }
+interface Search { tab?: Tab; q?: string; tagId?: string; owner?: string; kind?: string; sort?: string; page?: number; phone?: string }
 const LIMIT = 25;
 
 export function ClientsPage() {
@@ -26,7 +26,7 @@ export function ClientsPage() {
   const tab: Tab = s.tab ?? 'companies';
   const page = Math.max(1, Number(s.page) || 1);
   const tags = useTags();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(!!s.phone && can('crm.client.create'));
   const [q, setQ] = useState(s.q ?? '');
 
   const go = (patch: Partial<Search>) => void navigate({ to: '/clients', search: { ...s, page: undefined, ...patch }, replace: true });
@@ -134,7 +134,7 @@ export function ClientsPage() {
         )}
       </div>
       <Card>{body}</Card>
-      {creating && (tab === 'companies' ? <CompanyDialog item={null} onClose={() => setCreating(false)} /> : <ContactDialog item={null} onClose={() => setCreating(false)} />)}
+      {creating && (tab === 'companies' ? <CompanyDialog item={null} onClose={() => setCreating(false)} /> : <ContactDialog item={null} phone={s.phone} onClose={() => { setCreating(false); if (s.phone) go({ phone: undefined }); }} />)}
     </>
   );
 }

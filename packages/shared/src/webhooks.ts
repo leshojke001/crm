@@ -14,6 +14,7 @@ export const WEBHOOK_EVENTS = [
   'payment.received', 'payment.refunded', 'payment.deleted',
   'product.created', 'product.updated', 'product.deleted',
   'shipment.created', 'shipment.status_changed', 'shipment.canceled',
+  'call.completed', 'call.missed',
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 export const WEBHOOK_GROUPS = [...new Set(WEBHOOK_EVENTS.map((e) => e.split('.')[0]!))];

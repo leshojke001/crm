@@ -152,6 +152,7 @@ export interface Contact extends ContactRow {
 export interface TimelineEntry {
   type: 'note' | 'activity'; id: string; at: string; authorName: string | null; canEdit: boolean; canDelete: boolean;
   body: string | null; isPinned?: boolean; kind?: string; direction?: 'in' | 'out' | null; subject?: string | null; durationMin?: number | null;
+  meta?: { callId?: string; status?: string } | null;
 }
 export interface Timeline { pinned: TimelineEntry[]; items: TimelineEntry[]; nextBefore: string | null }
 
@@ -360,3 +361,16 @@ export interface ShippingCarrier {
   city: Place | null; warehouse: Place | null; defaultPayer: 'sender' | 'recipient'; defaultDescription: string | null; defaultWeight: number | null;
 }
 export interface CarrierAvailable { kind: CarrierKind; defaultPayer: 'sender' | 'recipient'; defaultDescription: string | null; defaultWeight: number | null }
+
+export type TelephonyKind = 'binotel' | 'ringostat';
+export interface TelephonyProviderInfo {
+  kind: TelephonyKind; isActive: boolean; missedTasks: boolean; projectId: string | null; member: { id: string; name: string }; webhookUrl: string; updatedAt: string;
+}
+export interface PhoneExtension { memberId: string; name: string; email: string; extension: string | null }
+export interface TelephonyAvailable { providers: TelephonyKind[]; extension: string | null }
+export type CallStatus = 'ringing' | 'answered' | 'missed' | 'no_answer';
+export interface CallRow {
+  id: string; provider: TelephonyKind; direction: 'in' | 'out'; status: CallStatus; phone: string; extension: string | null;
+  member: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; company: { id: string; name: string } | null;
+  startedAt: string; waitSec: number | null; talkSec: number | null; hasRecording: boolean; taskId: string | null;
+}

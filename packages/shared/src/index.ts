@@ -13,3 +13,4 @@ export * from './integrations';
 export * from './webhooks';
 export * from './payments';
 export * from './shipping';
+export * from './telephony';

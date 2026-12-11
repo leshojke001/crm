@@ -989,3 +989,54 @@ export const shipmentTracking = platform.table('shipment_tracking', {
   tenantId: uuid('tenant_id').notNull(),
   dueAt: ts('due_at').notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- IP telephony (0015)
+export const telephonyProviders = app.table('telephony_providers', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'binotel' | 'ringostat'>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  secretEnc: bytea('secret_enc').notNull(),
+  hookEnc: bytea('hook_enc').notNull(),
+  settings: jsonb('settings').$type<{ projectId?: string }>().notNull().default({}),
+  missedTasks: boolean('missed_tasks').notNull().default(true),
+  memberId: uuid('member_id').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const phoneExtensions = app.table('phone_extensions', {
+  tenantId: uuid('tenant_id').notNull(),
+  memberId: uuid('member_id').notNull(),
+  extension: text('extension').notNull(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.memberId] })]);
+
+export const calls = app.table('calls', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  provider: text('provider').$type<'binotel' | 'ringostat'>().notNull(),
+  externalId: text('external_id').notNull(),
+  direction: text('direction').$type<'in' | 'out'>().notNull(),
+  status: text('status').$type<'ringing' | 'answered' | 'missed' | 'no_answer'>().notNull(),
+  phone: text('phone').notNull(),
+  extension: text('extension'),
+  memberId: uuid('member_id'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  startedAt: ts('started_at').notNull(),
+  waitSec: integer('wait_sec'),
+  talkSec: integer('talk_sec'),
+  recordingUrl: text('recording_url'),
+  activityId: uuid('activity_id'),
+  taskId: uuid('task_id'),
+  lastEvent: jsonb('last_event').$type<Record<string, unknown>>(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const telephonyHooks = platform.table('telephony_hooks', {
+  tokenHash: bytea('token_hash').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  providerId: uuid('provider_id').notNull(),
+});

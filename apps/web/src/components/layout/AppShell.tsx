@@ -2,12 +2,13 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
+import { Briefcase, Building2, Check, Plug, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Phone, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
 import { Avatar, Spinner } from '@/components/ui/misc';
 import { RemindersBell } from '@/pages/tasks/RemindersBell';
+import { IncomingCalls, useTelephony } from '@/pages/telephony/common';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './AuthLayout';
 
@@ -21,6 +22,7 @@ export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const href = useRouterState({ select: (s) => s.location.href });
   const [mobileOpen, setMobileOpen] = useState(false);
+  const tel = useTelephony();
 
   useEffect(() => {
     // The shell can still be mounted for a moment after navigating away; only guard app pages.
@@ -37,6 +39,7 @@ export function AppShell() {
     { to: '/clients', label: t('nav.clients'), icon: Contact, permission: 'crm.client.read' },
     { to: '/deals', label: t('nav.deals'), icon: Briefcase, permission: 'crm.deal.read' },
     { to: '/tasks', label: t('nav.tasks'), icon: CheckSquare, permission: 'task.task.read' },
+    ...(tel.connected ? [{ to: '/calls', label: t('nav.calls'), icon: Phone, permission: 'crm.client.read' as const }] : []),
     { to: '/orders', label: t('nav.orders'), icon: ShoppingCart, permission: 'sales.order.read' },
     { to: '/invoices', label: t('nav.invoices'), icon: Receipt, permission: 'finance.invoice.read' },
     { to: '/products', label: t('nav.products'), icon: Package, permission: 'catalog.product.read' },
@@ -45,7 +48,7 @@ export function AppShell() {
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },
     { to: '/audit', label: t('nav.audit'), icon: History, permission: 'audit.log.read' },
-    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'finance.provider.manage', 'integration.carrier.manage', 'integration.webhook.manage'] },
+    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'finance.provider.manage', 'integration.carrier.manage', 'integration.telephony.manage', 'integration.webhook.manage'] },
     { to: '/settings', label: t('nav.settings'), icon: Building2, permission: 'org.settings.read' },
   ].filter((i) => !i.permission || [i.permission].flat().some((p) => can(p as PermissionCode))) as NavItem[];
 
@@ -101,6 +104,7 @@ export function AppShell() {
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
           <Outlet />
         </main>
+        <IncomingCalls />
       </div>
     </div>
   );

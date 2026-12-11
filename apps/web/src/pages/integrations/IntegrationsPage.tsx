@@ -20,6 +20,7 @@ import { downloadOpenCartModule } from './module';
 import { WebhooksPanel } from './WebhooksPanel';
 import { ProvidersPanel } from '../payments/ProvidersPanel';
 import { CarrierPanel } from '../shipping/CarrierPanel';
+import { TelephonyPanel } from '../telephony/TelephonyPanel';
 import { Tabs } from '@/components/ui/tabs';
 import { useSession } from '@/lib/session';
 
@@ -33,6 +34,7 @@ export function IntegrationsPage() {
     ...(can('integration.shop.manage') ? [{ id: 'shops' as const, label: t('integrations.shops') }] : []),
     ...(can('finance.provider.manage') ? [{ id: 'payments' as const, label: t('payments.providersTab') }] : []),
     ...(can('integration.carrier.manage') ? [{ id: 'delivery' as const, label: t('shipping.tab') }] : []),
+    ...(can('integration.telephony.manage') ? [{ id: 'telephony' as const, label: t('telephony.tab') }] : []),
     ...(can('integration.webhook.manage') ? [{ id: 'webhooks' as const, label: t('webhooks.title') }] : []),
   ];
   const [tab, setTab] = useState(tabs[0]?.id ?? 'shops');
@@ -40,7 +42,7 @@ export function IntegrationsPage() {
     <>
       <PageHeader title={t('integrations.title')} subtitle={t('integrations.subtitle')} />
       {tabs.length > 1 && <Tabs tabs={tabs} value={tab} onChange={setTab} />}
-      {tab === 'shops' ? <ShopsPanel /> : tab === 'payments' ? <ProvidersPanel /> : tab === 'delivery' ? <CarrierPanel /> : <WebhooksPanel />}
+      {tab === 'shops' ? <ShopsPanel /> : tab === 'payments' ? <ProvidersPanel /> : tab === 'delivery' ? <CarrierPanel /> : tab === 'telephony' ? <TelephonyPanel /> : <WebhooksPanel />}
     </>
   );
 }

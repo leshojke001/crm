@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 
 // require() so that a globally installed Playwright (NODE_PATH) also works
 const { chromium } = createRequire(import.meta.url)('playwright');
-import { startFakeNovaPoshta, startFakeUkrposhta, UP_SENDER } from './fake-carriers.mjs';
+import { startFakeBinotel, startFakeNovaPoshta, startFakeUkrposhta, UP_SENDER } from './fake-carriers.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOTS = process.env.SHOTS_DIR;
@@ -16,10 +16,12 @@ const stamp = Date.now();
 const ownerEmail = `owner${stamp}@example.com`;
 const empEmail = `emp${stamp}@example.com`;
 const PASSWORD = 'Secret12345';
-// Delivery step: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/ and UKRPOSHTA_API_URL=http://127.0.0.1:<port + 1>/
+// Delivery and telephony steps: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/,
+// UKRPOSHTA_API_URL=http://127.0.0.1:<port + 1>/ and BINOTEL_API_URL=http://127.0.0.1:<port + 2>/
 const CARRIERS_PORT = process.env.FAKE_CARRIERS_PORT;
 const npServer = CARRIERS_PORT ? await startFakeNovaPoshta(Number(CARRIERS_PORT)) : null;
 const upServer = CARRIERS_PORT ? await startFakeUkrposhta(Number(CARRIERS_PORT) + 1) : null;
+const pbxServer = CARRIERS_PORT ? await startFakeBinotel(Number(CARRIERS_PORT) + 2) : null;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -499,6 +501,38 @@ await e.waitForSelector('text=Вітаємо, Марія');
     await shot(p, '20-delivery-note');
   }
 
+  // 6o. Binotel connected (fake PBX): my extension, an incoming call pops up with the client's card, goes to the history
+  if (pbxServer) {
+    await p.goto(`${BASE}/integrations`);
+    await p.getByRole('tab', { name: 'Телефонія' }).click();
+    const card = p.getByTestId('pbx-binotel');
+    await card.getByLabel('Ключ (key)').fill('bkey');
+    await card.getByLabel('Секрет (secret)').fill('bsecret');
+    await card.getByRole('button', { name: 'Підключити' }).click();
+    await card.getByText('Підключено').waitFor();
+    const hook = await card.getByLabel('Адреса для повідомлень про дзвінки').inputValue();
+    await p.getByLabel('Внутрішній номер: Олексій Петренко').fill('901');
+    await p.locator('div.rounded-xl', { has: p.getByRole('heading', { name: 'Внутрішні номери співробітників' }) }).getByRole('button', { name: 'Зберегти' }).click();
+    await p.waitForSelector('text=Зміни збережено');
+    const notify = (form) => fetch(hook, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form }).then((r) => { if (!r.ok) throw new Error(`webhook ${r.status}`); });
+    await notify('requestType=receivedTheCall&generalCallID=55501&callType=0&externalNumber=0442223344&internalNumber=901');
+    const popup = p.getByRole('status').filter({ hasText: 'Вхідний дзвінок' });
+    await popup.getByText('ТОВ Альфа Трейд').waitFor({ timeout: 15000 });
+    await shot(p, '21-incoming-call');
+    await notify(`requestType=apiCallCompleted&callDetails[generalCallID]=55501&callDetails[callType]=0&callDetails[externalNumber]=0442223344&callDetails[internalNumber]=901&callDetails[startTime]=${Math.floor(Date.now() / 1000) - 120}&callDetails[waitsec]=6&callDetails[billsec]=95&callDetails[disposition]=ANSWER`);
+    await notify('requestType=apiCallCompleted&callDetails[generalCallID]=55502&callDetails[callType]=0&callDetails[externalNumber]=0939998877&callDetails[internalNumber]=901&callDetails[waitsec]=20&callDetails[billsec]=0&callDetails[disposition]=NOANSWER');
+    await popup.waitFor({ state: 'detached', timeout: 15000 });
+    await p.getByRole('link', { name: 'Дзвінки' }).first().click();
+    await p.waitForSelector('h1:has-text("Дзвінки")');
+    await p.waitForSelector('td:has-text("1:35")');
+    await p.locator('td').getByText('Пропущений', { exact: true }).waitFor();
+    await shot(p, '22-calls');
+    await p.getByRole('link', { name: 'ТОВ Альфа Трейд' }).click();
+    await p.waitForSelector('text=Вхідний дзвінок · 1:35');
+    await p.getByRole('button', { name: 'Подзвонити' }).click();
+    await p.waitForSelector('text=Зʼєднуємо');
+  }
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
@@ -530,4 +564,5 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await browser.close();
   npServer?.close();
   upServer?.close();
+  pbxServer?.close();
 }

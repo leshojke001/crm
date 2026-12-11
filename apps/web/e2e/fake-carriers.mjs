@@ -95,9 +95,30 @@ export function startFakeUkrposhta(port) {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
+/** Binotel API: key "bkey", secret "bsecret". */
+export function startFakeBinotel(port) {
+  let callId = 9000;
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      let body = {};
+      try { body = raw ? JSON.parse(raw) : {}; } catch { /* ignore */ }
+      const send = (b) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(b));
+      if (body.key !== 'bkey' || body.secret !== 'bsecret') return send({ status: 'error', code: 120, message: 'Wrong key or secret' });
+      if (req.url === '/settings/list-of-employees.json') return send({ status: 'success', listOfEmployees: {} });
+      if (req.url === '/calls/internal-number-to-external-number.json') return send({ status: 'success', generalCallID: String(++callId) });
+      if (req.url === '/stats/call-record.json') return send({ status: 'success', url: `https://records.binotel.example/${String(body.generalCallID)}.mp3` });
+      send({ status: 'error', message: 'Unknown method' });
+    });
+  });
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.argv[2] ?? 4010);
   await startFakeNovaPoshta(port);
   await startFakeUkrposhta(port + 1);
-  console.log(`Fake Nova Poshta on http://127.0.0.1:${port}/ (API key: np-key), fake Ukrposhta on http://127.0.0.1:${port + 1}/`);
+  await startFakeBinotel(port + 2);
+  console.log(`Fake Nova Poshta on http://127.0.0.1:${port}/ (API key: np-key), fake Ukrposhta on http://127.0.0.1:${port + 1}/, fake Binotel on http://127.0.0.1:${port + 2}/ (bkey / bsecret)`);
 }

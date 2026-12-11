@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import type { Timeline as TL, TimelineEntry } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
+import { RecordingButton } from '../telephony/common';
 
 const ICONS: Record<string, typeof Phone> = { call: Phone, email: Mail, meeting: Users, message: MessageSquare, visit: MapPin };
 
@@ -67,6 +68,7 @@ function Entry({ e, canPin, onPin, onDelete }: { e: TimelineEntry; canPin: boole
         </div>
         {e.subject && <div className="mt-1 text-sm font-medium text-slate-900">{e.subject}</div>}
         {e.body && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{e.body}</p>}
+        {e.meta?.callId && e.meta.status === 'answered' && <div className="mt-1 -ml-3"><RecordingButton callId={e.meta.callId} /></div>}
       </div>
       <div className="flex shrink-0 gap-1">
         {canPin && <Button variant="ghost" size="icon" aria-label={e.isPinned ? t('clients.unpin') : t('clients.pin')} onClick={onPin}>{e.isPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}</Button>}
