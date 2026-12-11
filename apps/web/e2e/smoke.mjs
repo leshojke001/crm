@@ -421,6 +421,23 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await shot(p, '18-webhooks');
   await p.keyboard.press('Escape');
 
+  // 6m. LiqPay (test mode) connected; a manual invoice gets a payment link
+  await p.getByRole('tab', { name: 'Оплата' }).click();
+  const liqpay = p.locator('div.p-5', { has: p.locator('h2:has-text("LiqPay")') });
+  await liqpay.getByLabel('Публічний ключ (public_key)').fill('sandbox_i000000');
+  await liqpay.getByLabel('Приватний ключ (private_key)').fill('sandbox_secret');
+  await liqpay.getByLabel('Тестовий режим').check();
+  await liqpay.getByRole('button', { name: 'Підключити' }).click();
+  await liqpay.getByText('Підключено').waitFor();
+  await p.goto(`${BASE}/invoices/new`);
+  await p.getByLabel('1. Назва товару або послуги').fill('Консультація');
+  await p.getByLabel(/^Ціна/).first().fill('500');
+  await p.getByRole('button', { name: 'Зберегти' }).click();
+  await p.waitForSelector('h2:has-text("Онлайн-оплата")');
+  await p.getByRole('button', { name: /Посилання LiqPay/ }).click();
+  await p.waitForSelector('text=Очікує оплати');
+  await shot(p, '19-payment-link');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');

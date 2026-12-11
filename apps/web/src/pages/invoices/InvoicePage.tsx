@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Field, Input } from '@/components/ui/form';
 import { Alert, Card, Spinner } from '@/components/ui/misc';
+import { OnlinePaymentsCard } from '../payments/OnlinePaymentsCard';
 import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
@@ -154,6 +155,8 @@ export function InvoicePage() {
           </ul>
         )}
       </Card>
+
+      {can('finance.invoice.read') && <OnlinePaymentsCard invoiceId={inv.id} balance={inv.balance} active={active} currency={inv.currency} />}
 
       {dialog === 'pay' && <PaymentDialog target={{ invoiceId: inv.id }} title={t('invoices.payTitle', { n: inv.number })} due={inv.balance} currency={inv.currency} onClose={() => setDialog(null)} onDone={refresh} />}
       {dialog === 'void' && <VoidDialog id={inv.id} onClose={() => setDialog(null)} onDone={refresh} />}

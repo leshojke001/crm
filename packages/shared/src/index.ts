@@ -11,3 +11,4 @@ export * from './pricing';
 export * from './contracts';
 export * from './integrations';
 export * from './webhooks';
+export * from './payments';
