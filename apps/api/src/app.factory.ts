@@ -11,9 +11,11 @@ import { ENV, Env } from './config/env';
 import { DatabaseService } from './db/database.service';
 
 export async function createApp(): Promise<INestApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, logger: process.env.NODE_ENV === 'test' ? ['error', 'warn'] : undefined });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false, rawBody: true, logger: process.env.NODE_ENV === 'test' ? ['error', 'warn'] : undefined });
   const env = app.get<Env>(ENV);
   app.useBodyParser('json', { limit: '1mb' });
+  // LiqPay posts its callbacks as a form
+  app.useBodyParser('urlencoded', { limit: '64kb', extended: false });
   if (env.TRUST_PROXY) app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet());

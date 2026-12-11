@@ -894,3 +894,42 @@ export const webhookQueue = platform.table('webhook_queue', {
   tenantId: uuid('tenant_id').notNull(),
   dueAt: ts('due_at').notNull().defaultNow(),
 });
+
+// ---------------------------------------------------------------- online payments (0013)
+export const paymentProviders = app.table('payment_providers', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'liqpay' | 'monobank'>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  isTest: boolean('is_test').notNull().default(false),
+  publicKey: text('public_key'),
+  secretEnc: bytea('secret_enc').notNull(),
+  settings: jsonb('settings').$type<{ monobankPubKey?: string }>().notNull().default({}),
+  memberId: uuid('member_id').notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const onlinePayments = app.table('online_payments', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull(),
+  kind: text('kind').$type<'liqpay' | 'monobank'>().notNull(),
+  amount: qty('amount').notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  status: text('status').$type<'created' | 'processing' | 'success' | 'failure' | 'reversed' | 'expired'>().notNull().default('created'),
+  externalId: text('external_id'),
+  pageUrl: text('page_url'),
+  paymentId: uuid('payment_id'),
+  error: text('error'),
+  lastEvent: jsonb('last_event').$type<Record<string, unknown>>(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const onlinePaymentRefs = platform.table('online_payment_refs', {
+  id: uuid('id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+});

@@ -335,3 +335,12 @@ export interface WebhookDelivery {
   id: string; eventId: string; eventType: string; status: 'pending' | 'delivered' | 'failed'; attempts: number; nextAttemptAt: string | null;
   responseStatus: number | null; responseBody: string | null; error: string | null; createdAt: string; deliveredAt: string | null; payload: unknown;
 }
+
+export interface OnlinePayment {
+  id: string; kind: 'liqpay' | 'monobank'; amount: number; currency: string; status: 'created' | 'processing' | 'success' | 'failure' | 'reversed' | 'expired';
+  url: string | null; paymentId: string | null; error: string | null; createdAt: string; updatedAt: string;
+}
+
+export interface PaymentProvider {
+  kind: 'liqpay' | 'monobank'; isActive: boolean; isTest: boolean; publicKey: string | null; member: { id: string; name: string | null }; updatedAt: string; callbackUrl: string;
+}

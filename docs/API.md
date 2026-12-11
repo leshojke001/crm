@@ -239,6 +239,20 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 "<X-Andq-Timestamp>.<тело>")>`; проверяйте её и отбрасывайте запросы со временем старше 5 минут. Успех — ответ 2xx за
 10 секунд. Одно событие может прийти повторно (сеть) — используйте `X-Andq-Event-Id` для защиты от дублей.
 
+## Онлайн-оплата (LiqPay, monobank)
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/payment-providers` | 🏢 (`finance.provider.manage`) | Подключённые сервисы (без секретов). |
+| PUT | `/payment-providers` | 🏢 (`finance.provider.manage`) | `{kind: 'liqpay', publicKey, privateKey?, isTest, isActive}` или `{kind: 'monobank', token?, isActive}`; пустой секрет — оставить прежний. Токен monobank проверяется сразу (`provider_token_invalid`, `provider_unreachable`). |
+| DELETE | `/payment-providers/:kind` | 🏢 (`finance.provider.manage`) | |
+| GET | `/payment-providers/available` | 🏢 (`finance.invoice.read`) | Какие сервисы включены: `[{kind, isTest}]`. |
+| GET | `/invoices/:id/online-payments` | 🏢 (`finance.invoice.read`) | Ссылки на оплату: `status`, `url`, `paymentId`, `error`. |
+| POST | `/invoices/:id/online-payments` | 🏢 (`finance.invoice.manage`) | `{provider}` → ссылка на сумму к оплате. `invoice_paid`, `invoice_void`, `provider_not_connected`, `provider_currency_unsupported`. |
+| POST | `/payments/liqpay/callback` | 🌐 подпись LiqPay | Форма `data`, `signature` (server_url). |
+| POST | `/payments/monobank/callback/:id` | 🌐 подпись monobank | Тело как прислал банк, заголовок `X-Sign`. |
+| GET | `/payments/return` | 🌐 | Страница «Дякуємо» после оплаты. |
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),
