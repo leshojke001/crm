@@ -17,6 +17,7 @@ import { ContactsService } from '../crm/contacts.service';
 import { DealsService } from '../crm/deals.service';
 import { FinanceService } from '../finance/finance.service';
 import { OrdersService } from '../orders/orders.service';
+import { ShippingService } from '../shipping/shipping.service';
 import { send, signature } from './sender';
 
 type Endpoint = typeof webhookEndpoints.$inferSelect;
@@ -30,7 +31,7 @@ const BATCH = 20;
 /** Record types whose current state goes into the payload as `object`. */
 const SNAPSHOTS: Record<string, { service: abstract new (...a: never[]) => { get(id: string): Promise<unknown> } }> = {
   company: { service: CompaniesService }, contact: { service: ContactsService }, deal: { service: DealsService },
-  order: { service: OrdersService }, invoice: { service: FinanceService }, product: { service: CatalogService },
+  order: { service: OrdersService }, invoice: { service: FinanceService }, product: { service: CatalogService }, shipment: { service: ShippingService },
 };
 
 /**

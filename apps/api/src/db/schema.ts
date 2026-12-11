@@ -933,3 +933,57 @@ export const onlinePaymentRefs = platform.table('online_payment_refs', {
   id: uuid('id').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
 });
+
+// ---------------------------------------------------------------- delivery services (0014)
+export interface NovaPoshtaSettings {
+  senderRef?: string; senderName?: string; contactRef?: string; contactName?: string; senderPhone?: string;
+  city?: { ref: string; name: string }; warehouse?: { ref: string; name: string };
+  defaultPayer?: 'sender' | 'recipient'; defaultDescription?: string | null; defaultWeight?: number;
+}
+export const shippingCarriers = app.table('shipping_carriers', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  kind: text('kind').$type<'novaposhta'>().notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  secretEnc: bytea('secret_enc').notNull(),
+  settings: jsonb('settings').$type<NovaPoshtaSettings>().notNull().default({}),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export interface ShipmentRecipient {
+  lastName: string; firstName: string; middleName?: string | null; phone: string;
+  city: { ref: string; name: string }; warehouse: { ref: string; name: string; postomat?: boolean };
+}
+export const shipments = app.table('shipments', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  orderId: uuid('order_id').notNull(),
+  carrier: text('carrier').$type<'novaposhta'>().notNull(),
+  trackingNumber: text('tracking_number').notNull(),
+  externalRef: text('external_ref'),
+  status: text('status').$type<'created' | 'in_transit' | 'arrived' | 'delivered' | 'returning' | 'returned' | 'canceled'>().notNull().default('created'),
+  statusCode: text('status_code'),
+  statusText: text('status_text'),
+  recipient: jsonb('recipient').$type<ShipmentRecipient>().notNull(),
+  payer: text('payer').$type<'sender' | 'recipient'>().notNull(),
+  weight: numeric('weight', { precision: 10, scale: 3, mode: 'number' }).notNull(),
+  seats: integer('seats').notNull().default(1),
+  declaredValue: qty('declared_value').notNull(),
+  codAmount: qty('cod_amount'),
+  deliveryCost: qty('delivery_cost'),
+  estimatedDelivery: date('estimated_delivery', { mode: 'string' }),
+  deliveredAt: ts('delivered_at'),
+  trackedAt: ts('tracked_at'),
+  lastEvent: jsonb('last_event').$type<Record<string, unknown>>(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const shipmentTracking = platform.table('shipment_tracking', {
+  shipmentId: uuid('shipment_id').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  dueAt: ts('due_at').notNull().defaultNow(),
+});
