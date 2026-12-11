@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Lock, LockOpen, Plus, Trash2, Undo2 } from 'lucide-react';
-import { createJournalEntrySchema } from '@crm/shared';
+import { BookOpen, Lock, LockOpen, Play, Plus, Trash2, Undo2 } from 'lucide-react';
+import { POSTING_ACCOUNT_KEYS, createJournalEntrySchema } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
-import { Field, Input, Select } from '@/components/ui/form';
+import { Checkbox, Field, Input, Select } from '@/components/ui/form';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
 import { RecordPicker, type PickerItem } from '@/components/ui/picker';
 import { Tabs } from '@/components/ui/tabs';
@@ -13,12 +13,12 @@ import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { AccountCard, AccountingEntity, FiscalPeriod, JournalEntry, LedgerAccount, Page, TrialBalance } from '@/lib/types';
+import type { AccountCard, AccountingEntity, FiscalPeriod, JournalEntry, LedgerAccount, Page, PostingSettings, TrialBalance } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
 import { Pager } from '../catalog/common';
 import { searchCompanies } from '../deals/common';
 
-type Tab = 'journal' | 'balance' | 'chart' | 'periods';
+type Tab = 'journal' | 'balance' | 'chart' | 'periods' | 'postings';
 const kyivToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const monthStart = () => `${kyivToday().slice(0, 7)}-01`;
 
@@ -67,9 +67,9 @@ export function AccountingPage() {
         <>
           <Tabs<Tab> value={tab} onChange={setTab} tabs={[
             { id: 'journal', label: t('accounting.journal') }, { id: 'balance', label: t('accounting.trialBalance') },
-            { id: 'chart', label: t('accounting.chart') }, { id: 'periods', label: t('accounting.periods') },
+            { id: 'chart', label: t('accounting.chart') }, { id: 'periods', label: t('accounting.periods') }, { id: 'postings', label: t('accounting.postings') },
           ]} />
-          {tab === 'journal' ? <Journal le={le} /> : tab === 'balance' ? <BalanceTab le={le} /> : tab === 'chart' ? <Chart le={le} /> : <Periods le={le} />}
+          {tab === 'journal' ? <Journal le={le} /> : tab === 'balance' ? <BalanceTab le={le} /> : tab === 'chart' ? <Chart le={le} /> : tab === 'periods' ? <Periods le={le} /> : <Postings le={le} />}
         </>
       )}
     </>
@@ -405,6 +405,72 @@ function Periods({ le }: { le: AccountingEntity }) {
           ))}
         </ul>
       )}
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------- automatic postings
+function Postings({ le }: { le: AccountingEntity }) {
+  const { t, i18n } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['postings', le.id], queryFn: () => api.get<PostingSettings>(`/accounting/entities/${le.id}/postings`) });
+  const chart = useChart(le.id);
+  const [draft, setDraft] = useState<Pick<PostingSettings, 'isEnabled' | 'startDate' | 'accounts'> | null>(null);
+  const v = draft ?? q.data;
+  const editable = can('accounting.journal.manage');
+  const save = useMutation({
+    mutationFn: () => api.put<PostingSettings>(`/accounting/entities/${le.id}/postings`, { isEnabled: v!.isEnabled, startDate: v!.startDate, accounts: v!.accounts }),
+    onSuccess: (data) => { qc.setQueryData(['postings', le.id], data); setDraft(null); toast(t('accounting.postingsSaved')); },
+  });
+  const sync = useMutation({
+    mutationFn: () => api.post<{ posted: number; failed: { label: string; error: string }[] }>(`/accounting/entities/${le.id}/postings/sync`, {}),
+    onSuccess: async (r) => {
+      toast(r.failed.length ? `${t('accounting.synced', { count: r.posted })}. ${t('accounting.syncFailed', { list: r.failed.map((f) => f.label).join(', ') })}` : t('accounting.synced', { count: r.posted }));
+      await Promise.all([qc.invalidateQueries({ queryKey: ['postings', le.id] }), qc.invalidateQueries({ queryKey: ['journal', le.id] })]);
+    },
+    onError: (e) => toast(errorMessage(t, e)),
+  });
+  if (q.isPending || chart.isPending) return <Spinner />;
+  if (q.isError) return <Alert tone="error">{errorMessage(t, q.error)}</Alert>;
+  if (chart.isError) return <Alert tone="error">{errorMessage(t, chart.error)}</Alert>;
+  const postable = chart.data.filter((a) => a.isPostable && a.isActive);
+  const set = (patch: Partial<NonNullable<typeof draft>>) => setDraft({ isEnabled: v!.isEnabled, startDate: v!.startDate, accounts: v!.accounts, ...patch });
+  const errorText = (e: string) => { const [label, code] = e.split(': '); return code ? `${label}: ${t(`errors.${code}`, { defaultValue: code })}` : e; };
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <Card className="max-w-3xl p-4 sm:p-6">
+      <p className="text-sm text-slate-600">{t('accounting.postingsHint')}</p>
+      {q.data.lastError && q.data.lastErrorAt && (
+        <Alert tone="error" className="mt-4">{t('accounting.lastError', { date: when.format(new Date(q.data.lastErrorAt)), error: errorText(q.data.lastError) })}</Alert>
+      )}
+      {q.data.isEnabled && q.data.pending > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <span>{t('accounting.pending', { count: q.data.pending })}</span>
+          {editable && <Button size="sm" loading={sync.isPending} onClick={() => sync.mutate()}><Play className="h-4 w-4" />{t('accounting.sync')}</Button>}
+        </div>
+      )}
+      <form noValidate className="mt-4 space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        {save.isError && <Alert tone="error">{errorMessage(t, save.error)}</Alert>}
+        <Checkbox label={t('accounting.postingsOn')} checked={v!.isEnabled} disabled={!editable} onChange={(e) => set({ isEnabled: e.target.checked })} />
+        <Field label={t('accounting.startDate')}>{(p) => <Input {...p} type="date" className="w-auto" value={v!.startDate} disabled={!editable} onChange={(e) => set({ startDate: e.target.value })} />}</Field>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-slate-900">{t('accounting.postingAccounts')}</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {POSTING_ACCOUNT_KEYS.map((k) => (
+              <Field key={k} label={t(`accounting.acc_${k}`)}>{(p) => (
+                <Select {...p} value={v!.accounts[k]} disabled={!editable} onChange={(e) => set({ accounts: { ...v!.accounts, [k]: e.target.value } })}>
+                  {!postable.some((a) => a.code === v!.accounts[k]) && <option value={v!.accounts[k]}>{v!.accounts[k]} —</option>}
+                  {postable.map((a) => <option key={a.id} value={a.code}>{a.code} {a.name}</option>)}
+                </Select>
+              )}</Field>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">{t('accounting.postingsSchema', v!.accounts)}</p>
+        </fieldset>
+        {editable && <Button type="submit" loading={save.isPending} disabled={!draft}>{t('common.save')}</Button>}
+      </form>
     </Card>
   );
 }

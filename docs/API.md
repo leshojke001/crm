@@ -314,6 +314,9 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/accounting/account-card?legalEntityId=&accountId=&from=&to=` | 🏢 (`accounting.journal.read`) | Карточка счёта: `opening`, `items[{date, number, description, contra, debit, credit, balance}]`, `closing` (знак: + Дт, − Кт). |
 | GET | `/accounting/entities/:id/periods` | 🏢 (`accounting.journal.read`) | Месяцы и их статус. |
 | PUT | `/accounting/periods` | 🏢 (`accounting.period.manage`) | `{legalEntityId, month: 'YYYY-MM', status: open\|closed}`. |
+| GET | `/accounting/entities/:id/postings` | 🏢 (`accounting.journal.read`) | Автопроводки: `{isEnabled, startDate, accounts: {receivable, revenueGoods, revenueServices, vat, cogs, inventory, bank, cash}, lastError, lastErrorAt, pending}` (коды счетов). |
+| PUT | `/accounting/entities/:id/postings` | 🏢 (`accounting.journal.manage`) | `{isEnabled, startDate, accounts}`; счёт должен существовать, быть рабочим и не групповым (`validation_failed` с `account_not_found` / `account_not_postable` / `account_inactive`). |
+| POST | `/accounting/entities/:id/postings/sync` | 🏢 (`accounting.journal.manage`) | Провести документы с даты начала, у которых ещё нет проводки: `{posted, failed[{label, error}]}` (`postings_disabled`). |
 
 ## Заказы и возвраты
 

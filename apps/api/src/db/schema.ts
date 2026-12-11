@@ -1126,3 +1126,17 @@ export const journalLines = app.table('journal_lines', {
   companyId: uuid('company_id'),
   memo: text('memo'),
 }, pk);
+
+export interface PostingAccounts {
+  receivable: string; revenueGoods: string; revenueServices: string; vat: string; cogs: string; inventory: string; bank: string; cash: string;
+}
+export const postingSettings = app.table('posting_settings', {
+  tenantId: uuid('tenant_id').notNull(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  isEnabled: boolean('is_enabled').notNull().default(false),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  accounts: jsonb('accounts').$type<PostingAccounts>().notNull(),
+  lastError: text('last_error'),
+  lastErrorAt: ts('last_error_at'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.legalEntityId] })]);

@@ -7,14 +7,13 @@ import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 import { accounts, coaTemplates, companies, fiscalPeriods, journalEntries, journalLines, legalEntities } from '../../db/schema';
 import { AuditService } from '../audit/audit.service';
-import { nextNumber } from '../catalog/catalog.service';
 import { memberNames } from '../crm/access';
 
 type O<T extends z.ZodType> = z.output<T>;
 type Account = typeof accounts.$inferSelect;
 const round = (v: number) => Math.round(v * 100) / 100;
 const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
-const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 
 /**
  * Accounting of a legal entity: chart of accounts (Ukrainian plan), double-entry journal, closed months, trial
@@ -125,18 +124,40 @@ export class AccountingService {
       const found = await tx.select({ id: companies.id }).from(companies).where(and(inArray(companies.id, cIds), isNull(companies.deletedAt)));
       if (found.length !== cIds.length) throw Errors.badRequest('company_not_found');
     }
-    const total = round(input.lines.reduce((s, l) => s + l.debit, 0));
-    const number = await nextNumber(this.db, `journal:${input.legalEntityId}`);
-    const [entry] = await tx.insert(journalEntries).values({
-      tenantId: me.tenantId, legalEntityId: input.legalEntityId, number, entryDate: input.date, description: input.description, total,
-      sourceType: source?.type ?? 'manual', sourceId: source?.id ?? null, createdBy: me.id,
-    }).returning();
-    await tx.insert(journalLines).values(input.lines.map((l) => ({
-      tenantId: me.tenantId, entryId: entry!.id, legalEntityId: input.legalEntityId, accountId: l.accountId, debit: l.debit, credit: l.credit,
-      companyId: l.companyId ?? null, memo: l.memo ?? null,
-    })));
+    const entry = await this.insertEntry({
+      tenantId: me.tenantId, legalEntityId: input.legalEntityId, date: input.date, description: input.description, createdBy: me.id, source,
+      lines: input.lines.map((l) => ({ accountId: l.accountId, debit: l.debit, credit: l.credit, companyId: l.companyId ?? null, memo: l.memo ?? null })),
+    });
+    const { number, total } = entry;
     await this.audit.record({ action: 'journal.posted', entityType: 'journal_entry', entityId: entry!.id, changes: { number, date: input.date, total, description: input.description } });
     return this.getEntry(entry!.id);
+  }
+
+  /**
+   * Writes a balanced entry (callers validate accounts). Used by manual entries and automatic postings, which may run
+   * without a signed-in member (payment callbacks).
+   */
+  async insertEntry(e: {
+    tenantId: string; legalEntityId: string; date: string; description: string; createdBy: string | null; source?: { type: string; id: string };
+    reversalOfId?: string; lines: { accountId: string; debit: number; credit: number; companyId?: string | null; memo?: string | null }[];
+  }) {
+    const tx = this.db.tx;
+    const lines = e.lines.map((l) => ({ ...l, debit: round(l.debit), credit: round(l.credit) })).filter((l) => l.debit > 0 || l.credit > 0);
+    const total = round(lines.reduce((s, l) => s + l.debit, 0));
+    if (!lines.length || total !== round(lines.reduce((s, l) => s + l.credit, 0))) throw Errors.badRequest('entry_unbalanced');
+    const r = await tx.execute<{ last: number }>(sql`
+      INSERT INTO app.document_counters (tenant_id, kind, last) VALUES (${e.tenantId}, ${`journal:${e.legalEntityId}`}, 1)
+      ON CONFLICT (tenant_id, kind) DO UPDATE SET last = app.document_counters.last + 1 RETURNING last`);
+    const number = Number(r.rows[0]!.last);
+    const [entry] = await tx.insert(journalEntries).values({
+      tenantId: e.tenantId, legalEntityId: e.legalEntityId, number, entryDate: e.date, description: e.description.slice(0, 500), total,
+      sourceType: e.source?.type ?? 'manual', sourceId: e.source?.id ?? null, reversalOfId: e.reversalOfId ?? null, createdBy: e.createdBy,
+    }).returning();
+    await tx.insert(journalLines).values(lines.map((l) => ({
+      tenantId: e.tenantId, entryId: entry!.id, legalEntityId: e.legalEntityId, accountId: l.accountId, debit: l.debit, credit: l.credit,
+      companyId: l.companyId ?? null, memo: l.memo ?? null,
+    })));
+    return entry!;
   }
 
   /** Reversal ("сторно"): a new entry with the sides swapped, dated today (or the given date) in an open month. */
@@ -149,18 +170,24 @@ export class AccountingService {
     if (on < e.entryDate) throw Errors.badRequest('reversal_date_invalid');
     const lines = await tx.select().from(journalLines).where(eq(journalLines.entryId, id));
     await this.assertOpen(e.legalEntityId, on);
-    const me = currentMember();
-    const number = await nextNumber(this.db, `journal:${e.legalEntityId}`);
-    const [r] = await tx.insert(journalEntries).values({
-      tenantId: me.tenantId, legalEntityId: e.legalEntityId, number, entryDate: on, description: `Сторно № ${e.number}: ${e.description}`.slice(0, 500),
-      total: e.total, sourceType: e.sourceType, sourceId: e.sourceId, reversalOfId: e.id, createdBy: me.id,
-    }).returning();
-    await tx.insert(journalLines).values(lines.map((l) => ({
-      tenantId: me.tenantId, entryId: r!.id, legalEntityId: e.legalEntityId, accountId: l.accountId, debit: l.credit, credit: l.debit, companyId: l.companyId, memo: l.memo,
-    })));
-    await tx.update(journalEntries).set({ status: 'reversed' }).where(eq(journalEntries.id, id));
-    await this.audit.record({ action: 'journal.reversed', entityType: 'journal_entry', entityId: id, changes: { number: e.number, reversal: number } });
-    return this.getEntry(r!.id);
+    const r = await this.insertReversal(e, lines, on, this.memberId());
+    await this.audit.record({ action: 'journal.reversed', entityType: 'journal_entry', entityId: id, changes: { number: e.number, reversal: r.number } });
+    return this.getEntry(r.id);
+  }
+
+  /** The reversal entry of e (sides swapped) and e marked as reversed. */
+  async insertReversal(e: typeof journalEntries.$inferSelect, lines: (typeof journalLines.$inferSelect)[], date: string, createdBy: string | null) {
+    const r = await this.insertEntry({
+      tenantId: e.tenantId, legalEntityId: e.legalEntityId, date, description: `Сторно № ${e.number}: ${e.description}`, createdBy, reversalOfId: e.id,
+      source: e.sourceId ? { type: e.sourceType, id: e.sourceId } : undefined,
+      lines: lines.map((l) => ({ accountId: l.accountId, debit: l.credit, credit: l.debit, companyId: l.companyId, memo: l.memo })),
+    });
+    await this.db.tx.update(journalEntries).set({ status: 'reversed' }).where(eq(journalEntries.id, e.id));
+    return r;
+  }
+
+  private memberId() {
+    try { return currentMember().id; } catch { return null; }
   }
 
   async journal(q: O<typeof journalQuerySchema>) {
@@ -319,7 +346,7 @@ export class AccountingService {
     return this.periods(input.legalEntityId);
   }
 
-  private async assertOpen(legalEntityId: string, date: string) {
+  async assertOpen(legalEntityId: string, date: string) {
     const [p] = await this.db.tx.select().from(fiscalPeriods)
       .where(and(eq(fiscalPeriods.legalEntityId, legalEntityId), eq(fiscalPeriods.periodMonth, monthOf(date)), eq(fiscalPeriods.status, 'closed')));
     if (p) throw Errors.conflict('period_closed');

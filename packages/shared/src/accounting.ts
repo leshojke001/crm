@@ -57,3 +57,15 @@ export const periodSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, 'month_invalid'),
   status: z.enum(['open', 'closed']),
 });
+
+/** Accounts used by automatic postings, by code (a sub-account such as 311.1 can be chosen). */
+export const POSTING_ACCOUNT_KEYS = ['receivable', 'revenueGoods', 'revenueServices', 'vat', 'cogs', 'inventory', 'bank', 'cash'] as const;
+export const DEFAULT_POSTING_ACCOUNTS = {
+  receivable: '361', revenueGoods: '702', revenueServices: '703', vat: '641', cogs: '902', inventory: '281', bank: '311', cash: '301',
+} as const;
+const accountCode = z.string().trim().regex(/^[0-9]{2,3}(\.[0-9]{1,4})?$/, 'account_code_invalid');
+export const postingSettingsSchema = z.object({
+  isEnabled: z.boolean(),
+  startDate: isoDate,
+  accounts: z.object(Object.fromEntries(POSTING_ACCOUNT_KEYS.map((k) => [k, accountCode])) as Record<(typeof POSTING_ACCOUNT_KEYS)[number], typeof accountCode>),
+});
