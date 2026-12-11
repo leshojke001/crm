@@ -2,7 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, Building2, Check, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
+import { Briefcase, Building2, Check, CheckSquare, Contact, Network, ChevronsUpDown, History, LayoutDashboard, LogOut, Menu, Package, Plus, Receipt, ShieldCheck, ShoppingCart, User, Users, Warehouse, X } from 'lucide-react';
 import type { PermissionCode } from '@crm/shared';
 import { useSession } from '@/lib/session';
 import { cn } from '@/lib/utils';
@@ -38,6 +38,7 @@ export function AppShell() {
     { to: '/deals', label: t('nav.deals'), icon: Briefcase, permission: 'crm.deal.read' },
     { to: '/tasks', label: t('nav.tasks'), icon: CheckSquare, permission: 'task.task.read' },
     { to: '/orders', label: t('nav.orders'), icon: ShoppingCart, permission: 'sales.order.read' },
+    { to: '/invoices', label: t('nav.invoices'), icon: Receipt, permission: 'finance.invoice.read' },
     { to: '/products', label: t('nav.products'), icon: Package, permission: 'catalog.product.read' },
     { to: '/inventory', label: t('nav.inventory'), icon: Warehouse, permission: 'inventory.stock.read' },
     { to: '/team', label: t('nav.team'), icon: Users, permission: 'team.member.read' },
@@ -65,7 +66,7 @@ export function AppShell() {
   return (
     <div className="flex min-h-full">
       {/* Sidebar: fixed on desktop, drawer on mobile */}
-      <aside className="hidden w-64 shrink-0 flex-col bg-slate-900 lg:flex">
+      <aside className="hidden w-64 shrink-0 flex-col bg-slate-900 lg:flex print:hidden">
         <div className="flex h-16 items-center px-5"><Logo className="text-white" /></div>
         <OrgSwitcher />
         {nav}
@@ -85,7 +86,7 @@ export function AppShell() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 print:hidden items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur sm:px-6">
           <button className="rounded-md p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label={t('nav.menu')}>
             <Menu className="h-5 w-5" />
           </button>
@@ -96,7 +97,7 @@ export function AppShell() {
             <UserMenu />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 print:max-w-none print:p-0">
           <Outlet />
         </main>
       </div>

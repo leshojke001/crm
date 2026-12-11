@@ -707,3 +707,65 @@ export const returnItems = app.table('return_items', {
   amount: qty('amount').notNull().default(0),
   serials: text('serials').array().notNull().default(sql`'{}'::text[]`),
 }, pk);
+
+// ---------------------------------------------------------------- invoices and payments (0008)
+export type InvoiceStatus = 'issued' | 'partially_paid' | 'paid' | 'void';
+export const invoices = app.table('invoices', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  number: integer('number').notNull(),
+  status: text('status').$type<InvoiceStatus>().notNull().default('issued'),
+  companyId: uuid('company_id'),
+  contactId: uuid('contact_id'),
+  orderId: uuid('order_id'),
+  legalEntityId: uuid('legal_entity_id'),
+  currency: char('currency', { length: 3 }).notNull(),
+  subtotal: qty('subtotal').notNull().default(0),
+  discountTotal: qty('discount_total').notNull().default(0),
+  taxTotal: qty('tax_total').notNull().default(0),
+  total: qty('total').notNull().default(0),
+  amountPaid: qty('amount_paid').notNull().default(0),
+  issueDate: date('issue_date').notNull().default(sql`current_date`),
+  dueDate: date('due_date'),
+  comment: text('comment'),
+  voidReason: text('void_reason'),
+  voidedAt: ts('voided_at'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const invoiceItems = app.table('invoice_items', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  invoiceId: uuid('invoice_id').notNull(),
+  lineNo: integer('line_no').notNull(),
+  variantId: uuid('variant_id'),
+  orderItemId: uuid('order_item_id'),
+  description: text('description').notNull(),
+  unit: text('unit').notNull(),
+  qty: qty('qty').notNull(),
+  unitPrice: qty('unit_price').notNull(),
+  discountPct: numeric('discount_pct', { precision: 5, scale: 2, mode: 'number' }).notNull().default(0),
+  vatRate: numeric('vat_rate', { precision: 5, scale: 2, mode: 'number' }),
+  discountTotal: qty('discount_total').notNull().default(0),
+  taxTotal: qty('tax_total').notNull().default(0),
+  lineTotal: qty('line_total').notNull(),
+}, pk);
+
+export const payments = app.table('payments', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  direction: text('direction').$type<'in' | 'out'>().notNull(),
+  method: text('method').$type<'cash' | 'bank_transfer' | 'card' | 'online' | 'other'>().notNull(),
+  amount: qty('amount').notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  invoiceId: uuid('invoice_id'),
+  returnId: uuid('return_id'),
+  companyId: uuid('company_id'),
+  paidOn: date('paid_on').notNull().default(sql`current_date`),
+  reference: text('reference'),
+  comment: text('comment'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);

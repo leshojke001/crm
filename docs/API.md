@@ -185,6 +185,24 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | POST | `/orders/:id/cancel` | `{reason?}`; только до отгрузки, резерв снимается. |
 | POST | `/orders/:id/returns` | `{warehouseId?, reason?, items: [{itemId, qty, restock?, serials?}]}` — не больше отгруженного минус возвращённое (`return_exceeds_shipped`); товар возвращается в те же партии и серийные номера (`serial_not_sold`, если номер не из этого заказа). Сумма возврата — пропорционально сумме строки. |
 
+## Счета и платежи
+
+Права: `finance.invoice.read` (счета и журнал платежей), `finance.invoice.manage`, `finance.payment.create`,
+`finance.payment.delete`. Цены строк — с ПДВ, как в заказах.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/invoices?q=&status=issued\|partially_paid\|paid\|void\|unpaid\|overdue&companyId=&contactId=&orderId=&page=&limit=` | Плюс `sums {total, paid}` по всей выборке (без анулированных). |
+| POST | `/invoices` | Из заказа `{orderId, issueDate?, dueDate?, comment?, legalEntityId?}` (строки копируются за вычетом возвращённого; `order_already_invoiced`, если уже есть действующий счёт) или вручную `{companyId?, contactId?, currency?, items: [{variantId?, description, unit?, qty, unitPrice, discountPct?, vatRate?}], …}`. Срок оплаты по умолчанию — дата + отсрочка компании; продавец — основная юрособа. |
+| GET | `/invoices/:id` | Со строками, оплатами, реквизитами продавца (`seller`) и покупателя (`buyer`). |
+| PATCH | `/invoices/:id` | Даты, комментарий, покупатель; строки — только пока нет оплат (`invoice_has_payments`). |
+| POST | `/invoices/:id/void` | `{reason?}`; только без оплат. |
+| GET | `/payments?direction=in\|out&companyId=&from=&to=&page=&limit=` | Журнал платежей. |
+| POST | `/payments` | `{invoiceId \| returnId, method: bank_transfer\|cash\|card\|online\|other, amount, paidOn?, reference?, comment?}` — оплата счёта (не больше остатка, `payment_exceeds_due {due}`) или возврат денег по возврату товара. |
+| DELETE | `/payments/:id` | Остаток и статус счёта пересчитываются. |
+
+В заказе (`GET /orders`, `/orders/:id`): `invoiced`, `paid`, `paymentStatus: unpaid|partially_paid|paid`, список `invoices`, у возвратов — `refunded`.
+
 ## Роли и права
 
 | Метод | Путь | Доступ | Описание |

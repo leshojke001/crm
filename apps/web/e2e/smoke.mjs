@@ -286,6 +286,19 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await d.getByRole('button', { name: 'Повернення' }).click();
   await p.waitForSelector('text=Повернення № 1');
   await shot(p, '12-order');
+  // 6g. invoice from the order (returned goods are not billed), payment, the order becomes paid
+  await p.getByRole('button', { name: 'Виставити рахунок' }).click();
+  await p.waitForSelector('h1:has-text("Рахунок № 1")');
+  await p.waitForSelector('text=До сплати: 450,00');
+  await p.getByRole('button', { name: 'Внести оплату' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Спосіб оплати').selectOption('cash');
+  await d.getByRole('button', { name: 'Зберегти' }).click();
+  await p.locator('main').getByText('Сплачено', { exact: true }).first().waitFor();
+  await p.waitForSelector('text=Оплат ще немає', { state: 'detached' });
+  await shot(p, '13-invoice');
+  await p.getByRole('link', { name: 'Замовлення № 1' }).click();
+  await p.getByText('Оплачено', { exact: true }).waitFor();
   await p.getByRole('link', { name: 'Кава зернова 1 кг' }).click();
   await p.waitForSelector('text=Залишок: 6 шт');
 

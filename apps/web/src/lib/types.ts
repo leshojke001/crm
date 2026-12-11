@@ -227,6 +227,7 @@ export interface OrderRow {
   company: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; deal: { id: string; title: string | null } | null;
   warehouse: { id: string; name: string | null }; ownerId: string | null; ownerName: string | null; createdByName: string | null; itemCount: number;
   confirmedAt: string | null; shippedAt: string | null; completedAt: string | null; canceledAt: string | null; cancelReason: string | null;
+  invoiced: number; paid: number; paymentStatus: 'unpaid' | 'partially_paid' | 'paid';
 }
 export interface OrderItem {
   id: string; lineNo: number; variantId: string; productId: string; kind: 'goods' | 'service'; tracking: Tracking; name: string; sku: string; unit: string;
@@ -236,7 +237,28 @@ export interface OrderItem {
 export interface Order extends OrderRow {
   items: OrderItem[];
   history: { from: string | null; to: OrderStatus; comment: string | null; at: string; by: string | null }[];
-  returns: { id: string; number: number; reason: string | null; refundAmount: number; createdAt: string; by: string | null; stockDocumentId: string | null;
+  returns: { id: string; number: number; reason: string | null; refundAmount: number; createdAt: string; by: string | null; stockDocumentId: string | null; refunded: number;
     items: { itemId: string; qty: number; restock: boolean; amount: number; serials: string[] }[] }[];
   shipment: { id: string; number: number } | null;
+  invoices: { id: string; number: number; status: InvoiceStatus; total: number; amountPaid: number }[];
+}
+export type InvoiceStatus = 'issued' | 'partially_paid' | 'paid' | 'void';
+export interface InvoiceRow {
+  id: string; number: number; status: InvoiceStatus; currency: string; subtotal: number; discountTotal: number; taxTotal: number; total: number;
+  amountPaid: number; balance: number; issueDate: string; dueDate: string | null; overdue: boolean;
+  company: { id: string; name: string | null } | null; contact: { id: string; name: string | null } | null; order: { id: string; number: number | null } | null;
+  comment: string | null; voidReason: string | null; voidedAt: string | null; createdAt: string; createdByName: string | null;
+}
+export interface Invoice extends InvoiceRow {
+  items: { id: string; lineNo: number; variantId: string | null; description: string; unit: string; qty: number; unitPrice: number; discountPct: number;
+    vatRate: number | null; discountTotal: number; taxTotal: number; lineTotal: number }[];
+  payments: { id: string; method: string; amount: number; paidOn: string; reference: string | null; comment: string | null; by: string | null }[];
+  seller: { id: string; kind: string; name: string; shortName: string | null; taxId: string | null; vatPayer: boolean; vatNumber: string | null; address: string | null;
+    iban: string | null; bankName: string | null; directorName: string | null } | null;
+  buyer: { id: string; name: string; taxId: string | null; address: string | null; phone: string | null; email: string | null } | null;
+}
+export interface PaymentRow {
+  id: string; direction: 'in' | 'out'; method: string; amount: number; currency: string; paidOn: string; reference: string | null; comment: string | null;
+  invoice: { id: string; number: number | null } | null; return: { id: string; number: number | null; orderId: string | null } | null;
+  company: { id: string; name: string | null } | null; by: string | null;
 }
