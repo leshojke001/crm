@@ -1,12 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { billingInvoiceQuerySchema, createPlanSchema, payBillingInvoiceSchema, platformSettingsSchema, platformTenantQuerySchema, requestBillingInvoiceSchema, setSubscriptionSchema, tenantStatusSchema, updatePlanSchema, uuidSchema } from '@crm/shared';
+import { balanceAdjustmentSchema, billingInvoiceQuerySchema, overdraftSchema, requestTopupSchema, createPlanSchema, payBillingInvoiceSchema, platformSettingsSchema, platformTenantQuerySchema, requestBillingInvoiceSchema, setSubscriptionSchema, tenantStatusSchema, updatePlanSchema, uuidSchema } from '@crm/shared';
 import { AllowWhenSuspended, PlatformAdmin, RequirePermissions } from '../../common/decorators';
 import { currentAuth, currentMember } from '../../common/request-context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { BillingService } from './billing.service';
 import { PlatformService } from './platform.service';
 import { SubscriptionInvoicesService } from './subscription-invoices.service';
+import { BalanceService } from './balance.service';
 
 const Id = new ZodPipe(uuidSchema);
 type O<T extends z.ZodType> = z.output<T>;
@@ -15,7 +16,7 @@ type O<T extends z.ZodType> = z.output<T>;
 @Controller('platform')
 @PlatformAdmin()
 export class PlatformController {
-  constructor(private readonly platform: PlatformService, private readonly invoices: SubscriptionInvoicesService) {}
+  constructor(private readonly platform: PlatformService, private readonly invoices: SubscriptionInvoicesService, private readonly balances: BalanceService) {}
 
   @Get('plans')
   plans() { return this.platform.listPlans(); }
@@ -51,6 +52,24 @@ export class PlatformController {
     return this.invoices.issue(id, body, currentAuth().userId, true);
   }
 
+  @Get('organizations/:id/balance')
+  balance(@Param('id', Id) id: string) { return this.balances.of(id); }
+
+  @Post('organizations/:id/balance/adjustments')
+  adjust(@Param('id', Id) id: string, @Body(new ZodPipe(balanceAdjustmentSchema)) body: O<typeof balanceAdjustmentSchema>) {
+    return this.balances.adjust(id, body.amount, body.description, currentAuth().userId);
+  }
+
+  @Put('organizations/:id/balance/overdraft')
+  overdraft(@Param('id', Id) id: string, @Body(new ZodPipe(overdraftSchema)) body: O<typeof overdraftSchema>) {
+    return this.balances.setOverdraft(id, body.overdraftLimit);
+  }
+
+  @Post('organizations/:id/topups')
+  topup(@Param('id', Id) id: string, @Body(new ZodPipe(requestTopupSchema)) body: O<typeof requestTopupSchema>) {
+    return this.invoices.issueTopup(id, body.amount, currentAuth().userId, true);
+  }
+
   @Get('invoices')
   listInvoices(@Query(new ZodPipe(billingInvoiceQuerySchema)) q: O<typeof billingInvoiceQuerySchema>) { return this.invoices.list(q); }
 
@@ -84,7 +103,20 @@ export class PlatformController {
 /** The organization's own plan, limits and the plans it can move to. */
 @Controller('billing')
 export class BillingController {
-  constructor(private readonly billing: BillingService, private readonly invoices: SubscriptionInvoicesService) {}
+  constructor(private readonly billing: BillingService, private readonly invoices: SubscriptionInvoicesService, private readonly balances: BalanceService) {}
+
+  /** Prepaid balance for paid services, its prices and history. */
+  @Get('balance')
+  @RequirePermissions('org.settings.read')
+  balance() { return this.balances.of(currentMember().tenantId); }
+
+  /** An invoice to top up the balance. */
+  @Post('topups')
+  @RequirePermissions('org.settings.update')
+  @AllowWhenSuspended()
+  topup(@Body(new ZodPipe(requestTopupSchema)) body: O<typeof requestTopupSchema>) {
+    return this.invoices.issueTopup(currentMember().tenantId, body.amount, currentAuth().userId, false);
+  }
 
   @Get()
   @RequirePermissions('org.settings.read')

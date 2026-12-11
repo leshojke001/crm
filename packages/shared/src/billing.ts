@@ -113,5 +113,28 @@ export const platformSettingsSchema = z.object({
   invoiceDueDays: z.number().int().min(1).max(60).default(5),
   /** Days after the paid period before the organization becomes read-only; null = never automatically. */
   graceDays: z.number().int().min(0).max(90).nullable().default(null),
+  /** Currency of organization balances (prepaid services). */
+  balanceCurrency: z.enum(SUPPORTED_CURRENCIES).default('UAH'),
+  /** Smallest top-up an organization can request. */
+  minTopup: z.number().min(1).max(1_000_000).default(100),
+  /** Price per unit of paid services; null = the service is not offered yet. */
+  usagePrices: z.object({ sms: z.number().min(0).max(1000).nullable().default(null) }).default({ sms: null }),
 });
 export type PlatformSettings = z.output<typeof platformSettingsSchema>;
+
+// ---------------------------------------------------------------- 5.3 balance
+export const USAGE_METRICS = ['sms'] as const;
+export type UsageMetric = (typeof USAGE_METRICS)[number];
+export const BALANCE_TX_KINDS = ['topup', 'usage', 'adjustment'] as const;
+
+export const requestTopupSchema = z.object({ amount: moneySchema.refine((v) => v > 0, 'amount_invalid') });
+
+/** Platform admin: manual correction of a balance (+ credit, − debit). */
+export const balanceAdjustmentSchema = z.object({
+  amount: z.union([z.number(), z.string()])
+    .transform((v) => (typeof v === 'number' ? v : /^-?\d+([.,]\d{1,4})?$/.test(v.trim()) ? Number(v.trim().replace(',', '.')) : Number.NaN))
+    .refine((v) => Number.isFinite(v) && v !== 0 && Math.abs(v) < 1e12, 'amount_invalid'),
+  description: z.string().trim().min(1).max(300),
+});
+
+export const overdraftSchema = z.object({ overdraftLimit: moneySchema });

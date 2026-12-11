@@ -516,6 +516,9 @@ export const en = {
     emailVerified: 'Confirmed', emailNotVerified: 'Not confirmed',
   },
   billing: {
+    balance: 'Balance', balanceHint: 'For paid services (SMS). Topped up by invoice.', smsPrice: 'SMS: {{price}} per message', smsNotPriced: 'SMS: price not set yet',
+    overdraft: 'Allowed overdraft: {{amount}}', topupPlaceholder: 'from {{min}}', topupAmount: 'Top-up amount', topup: 'Top up', when: 'When', operation: 'Operation',
+    tx_topup: 'Top-up', tx_usage: 'Charge', tx_adjustment: 'Adjustment', topupSubject: 'Balance top-up', topupLine: 'andQ balance top-up for paid services',
     bannerPastDue: 'The paid period has ended. Get an invoice and pay for the subscription to keep editing data.',
     bannerSuspended: 'The organization is read-only: the subscription is unpaid. Your data is safe and everything works again after payment.',
     bannerAction: 'Plan & billing', suspendedHint: 'You can only view data now. Get an invoice and pay it; access is restored once the payment is confirmed.',
@@ -539,6 +542,10 @@ export const en = {
     feature_inventory: 'Warehouse, lots, serial numbers', feature_orders: 'Orders, shipments, returns', feature_finance: 'Invoices and payments', feature_b2b: 'Price lists, contracts, credit limits', feature_online_payments: 'Online payments (LiqPay, monobank)', feature_shop: 'Online store integration', feature_shipping: 'Delivery (Nova Poshta, Ukrposhta)', feature_telephony: 'Telephony', feature_webhooks: 'Webhooks', feature_automation: 'Task automation', feature_accounting: 'Accounting and VAT', feature_analytics: 'Analytics and KPI',
   },
   platform: {
+    balanceTitle: 'Balance and paid services', balanceCurrency: 'Balance currency', minTopup: 'Minimum top-up', smsPrice: 'SMS price', smsPriceHint: 'Empty: SMS unavailable',
+    balanceOf: 'Balance: {{name}}', adjustAmount: 'Adjustment', adjustHint: '+ credit, − debit', adjustReason: 'Reason', adjust: 'Apply',
+    overdraftLimit: 'Allowed overdraft', overdraftHint: '0: no overdraft', topupInvoice: 'Top-up invoice',
+    action_balance_adjusted: 'Balance adjusted', action_balance_overdraft: 'Overdraft changed',
     invoices: 'Invoices', settings: 'Settings', suspended: 'Read-only', system: 'System', invoiceIssued: 'Invoice {{number}} issued',
     issueInvoice: 'Invoice for the selected plan', issueForPlan: 'Issue invoice', issueInvoiceHint: 'The invoice appears in the organization’s “Plan & billing”; once paid, the plan is extended.',
     isSuspended: 'The organization is read-only.', suspendHint: 'Read-only mode: data can be viewed but not changed.', resume: 'Resume', suspend: 'Read-only',
@@ -567,7 +574,7 @@ export const en = {
     action_subscription_set: 'Plan assigned to an organization', action_subscription_removed: 'Plan removed from an organization',
   },
   errors: {
-    plan_no_yearly_price: 'This plan is not sold for a year.', plan_is_free: 'This plan is free, no invoice is needed. The platform administrator assigns it.', billing_invoice_not_found: 'Invoice not found.', invoice_not_open: 'The invoice is already paid or canceled.', organization_suspended: 'The organization is read-only: the subscription is unpaid. Pay the invoice in “Plan & billing”.', organization_not_found: 'Organization not found.', platform_admin_required: 'This section is only for the platform owner.', feature_not_in_plan: 'This section is not included in your organization’s plan.', plan_member_limit: 'Your plan’s employee limit has been reached. Change the plan or disable an inactive employee.', plan_not_found: 'Plan not found.', plan_code_taken: 'A plan with this code already exists.', plan_in_use: 'Organizations are on this plan, so it cannot be deleted. You can archive it.', default_plan_inactive: 'The default plan must be active.',
+    topup_too_small: 'The top-up is below the minimum.', balance_insufficient: 'Not enough money on the balance. Top it up in “Plan & billing”.', balance_below_overdraft: 'The balance is already below this limit.', service_not_priced: 'This service is not available yet: no price set.', plan_no_yearly_price: 'This plan is not sold for a year.', plan_is_free: 'This plan is free, no invoice is needed. The platform administrator assigns it.', billing_invoice_not_found: 'Invoice not found.', invoice_not_open: 'The invoice is already paid or canceled.', organization_suspended: 'The organization is read-only: the subscription is unpaid. Pay the invoice in “Plan & billing”.', organization_not_found: 'Organization not found.', platform_admin_required: 'This section is only for the platform owner.', feature_not_in_plan: 'This section is not included in your organization’s plan.', plan_member_limit: 'Your plan’s employee limit has been reached. Change the plan or disable an inactive employee.', plan_not_found: 'Plan not found.', plan_code_taken: 'A plan with this code already exists.', plan_in_use: 'Organizations are on this plan, so it cannot be deleted. You can archive it.', default_plan_inactive: 'The default plan must be active.',
     generic: 'Something went wrong. Please try again.', network_error: 'No connection to the server.',
     validation_failed: 'Check the highlighted fields.', invalid_credentials: 'Wrong e-mail or password.',
     account_locked: 'Too many failed attempts. The account is locked for 15 minutes.', too_many_requests: 'Too many requests. Please wait a minute.',

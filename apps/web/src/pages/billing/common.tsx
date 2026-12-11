@@ -59,3 +59,11 @@ export function InvoiceStatusBadge({ status }: { status: 'issued' | 'paid' | 'ca
   const { t } = useTranslation();
   return <Badge tone={status === 'paid' ? 'green' : status === 'issued' ? 'amber' : 'gray'}>{t(`billing.invoice_${status}`)}</Badge>;
 }
+
+/** "Старт · 1 січ. – 31 січ." for a subscription, "Поповнення балансу" for a top-up. */
+export function InvoiceSubject({ invoice: i }: { invoice: import('@/lib/types').BillingInvoice }) {
+  const { t } = useTranslation();
+  const date = useDate();
+  if (i.kind === 'topup') return <>{t('billing.topupSubject')}</>;
+  return <>{i.planName}<div className="text-xs text-slate-500">{date(i.periodFrom!)} – {date(i.periodTo!)}</div></>;
+}

@@ -4,12 +4,12 @@ import type { z } from 'zod';
 import { platformSettingsSchema, type billingInvoiceQuerySchema, type payBillingInvoiceSchema, type PlatformSettings, type requestBillingInvoiceSchema } from '@crm/shared';
 import { ENV, Env } from '../../config/env';
 import { DatabaseService } from '../../db/database.service';
-import { billingInvoices, platformSettings, subscriptions, tenants } from '../../db/schema';
+import { balanceTransactions, billingInvoices, platformSettings, subscriptions, tenants } from '../../db/schema';
 import { Errors } from '../../common/errors';
 import { PlatformAdminService } from './platform-admin.service';
 
 const invoiceColumns = {
-  id: billingInvoices.id, tenantId: billingInvoices.tenantId, number: billingInvoices.number, planId: billingInvoices.planId,
+  id: billingInvoices.id, tenantId: billingInvoices.tenantId, kind: billingInvoices.kind, number: billingInvoices.number, planId: billingInvoices.planId,
   planName: billingInvoices.planName, period: billingInvoices.period, periodFrom: billingInvoices.periodFrom, periodTo: billingInvoices.periodTo,
   amount: billingInvoices.amount, currency: billingInvoices.currency, status: billingInvoices.status, issuedOn: billingInvoices.issuedOn,
   dueOn: billingInvoices.dueOn, paidOn: billingInvoices.paidOn, note: billingInvoices.note, createdAt: billingInvoices.createdAt,
@@ -62,8 +62,7 @@ export class SubscriptionInvoicesService implements OnApplicationBootstrap, OnAp
     if (plan.price === null) throw Errors.badRequest('plan_no_yearly_price');
     if (Number(plan.price) <= 0) throw Errors.badRequest('plan_is_free');
     const { invoiceDueDays } = await this.settings();
-    await this.db.tx.update(billingInvoices).set({ status: 'canceled' })
-      .where(and(eq(billingInvoices.tenantId, tenantId), eq(billingInvoices.status, 'issued')));
+    await this.cancelOpen(tenantId, 'subscription');
     const step = input.period === 'year' ? sql`interval '1 year'` : sql`interval '1 month'`;
     const { rows: [row] } = await this.db.tx.execute<{ id: string }>(sql`
       WITH s AS (SELECT plan_id, paid_until FROM platform.subscriptions WHERE tenant_id = ${tenantId}),
@@ -77,6 +76,25 @@ export class SubscriptionInvoicesService implements OnApplicationBootstrap, OnAp
         FROM p
       RETURNING id`);
     if (byAdmin) await this.admins.log('invoice.issued', tenantId, { invoiceId: row!.id, plan: plan.name, period: input.period });
+    return this.get(row!.id);
+  }
+
+  private async cancelOpen(tenantId: string, kind: 'subscription' | 'topup') {
+    await this.db.tx.update(billingInvoices).set({ status: 'canceled' })
+      .where(and(eq(billingInvoices.tenantId, tenantId), eq(billingInvoices.status, 'issued'), eq(billingInvoices.kind, kind)));
+  }
+
+  /** An invoice to top up the prepaid balance (paid services such as SMS). */
+  async issueTopup(tenantId: string, amount: number, userId: string, byAdmin: boolean) {
+    const { invoiceDueDays, minTopup, balanceCurrency } = await this.settings();
+    if (!byAdmin && amount < minTopup) throw Errors.badRequest('topup_too_small');
+    await this.cancelOpen(tenantId, 'topup');
+    const { rows: [row] } = await this.db.tx.execute<{ id: string }>(sql`
+      INSERT INTO platform.billing_invoices (tenant_id, kind, number, amount, currency, due_on, created_by)
+      VALUES (${tenantId}, 'topup', 'AQ-' || to_char(current_date, 'YYYY') || '-' || lpad(nextval('platform.billing_invoice_seq')::text, 5, '0'),
+              ${amount}::numeric, ${balanceCurrency}, current_date + ${invoiceDueDays}::int, ${userId})
+      RETURNING id`);
+    if (byAdmin) await this.admins.log('invoice.issued', tenantId, { invoiceId: row!.id, topup: amount });
     return this.get(row!.id);
   }
 
@@ -116,6 +134,11 @@ export class SubscriptionInvoicesService implements OnApplicationBootstrap, OnAp
     const inv = await this.get(id);
     if (inv.status !== 'issued') throw Errors.conflict('invoice_not_open');
     await this.db.tx.update(billingInvoices).set({ status: 'paid', paidOn: input.paidOn, note: input.note, paidBy: userId }).where(eq(billingInvoices.id, id));
+    if (inv.kind === 'topup') {
+      await this.db.tx.insert(balanceTransactions).values({ tenantId: inv.tenantId, kind: 'topup', amount: inv.amount, description: inv.number, billingInvoiceId: inv.id, createdBy: userId });
+      await this.admins.log('invoice.paid', inv.tenantId, { number: inv.number, amount: inv.amount, paidOn: input.paidOn, topup: true });
+      return this.get(id);
+    }
     await this.db.tx.execute(sql`
       INSERT INTO platform.subscriptions (tenant_id, plan_id, status, period, paid_until)
       VALUES (${inv.tenantId}, ${inv.planId}, 'active', ${inv.period}, ${inv.periodTo})

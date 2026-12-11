@@ -1237,11 +1237,12 @@ export const billingInvoices = platform.table('billing_invoices', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id').notNull(),
   number: text('number').notNull(),
-  planId: uuid('plan_id').notNull(),
-  planName: text('plan_name').notNull(),
-  period: text('period').notNull(),
-  periodFrom: date('period_from', { mode: 'string' }).notNull(),
-  periodTo: date('period_to', { mode: 'string' }).notNull(),
+  kind: text('kind').notNull().default('subscription'),
+  planId: uuid('plan_id'),
+  planName: text('plan_name'),
+  period: text('period'),
+  periodFrom: date('period_from', { mode: 'string' }),
+  periodTo: date('period_to', { mode: 'string' }),
   amount: numeric('amount', { precision: 19, scale: 4, mode: 'number' }).notNull(),
   currency: char('currency', { length: 3 }).notNull(),
   status: text('status').notNull().default('issued'),
@@ -1253,4 +1254,27 @@ export const billingInvoices = platform.table('billing_invoices', {
   paidBy: uuid('paid_by'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const tenantBalances = platform.table('tenant_balances', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  balance: numeric('balance', { precision: 19, scale: 4, mode: 'number' }).notNull().default(0),
+  overdraftLimit: numeric('overdraft_limit', { precision: 19, scale: 4, mode: 'number' }).notNull().default(0),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const balanceTransactions = platform.table('balance_transactions', {
+  id: bigserial('id', { mode: 'number' }).primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  kind: text('kind').notNull(),
+  amount: numeric('amount', { precision: 19, scale: 4, mode: 'number' }).notNull(),
+  metric: text('metric'),
+  quantity: numeric('quantity', { precision: 19, scale: 4, mode: 'number' }),
+  unitPrice: numeric('unit_price', { precision: 19, scale: 4, mode: 'number' }),
+  description: text('description').notNull(),
+  ref: text('ref'),
+  billingInvoiceId: uuid('billing_invoice_id'),
+  idempotencyKey: text('idempotency_key'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
 });

@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import { Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react';
-import { BILLING_INVOICE_STATUSES, BILLING_PERIODS, createPlanSchema, FEATURE_CODES, payBillingInvoiceSchema, platformSettingsSchema, SUBSCRIPTION_STATUSES, SUPPORTED_CURRENCIES, setSubscriptionSchema, updatePlanSchema, type BillingInvoiceStatus, type BillingPeriod, type Feature, type PlatformSettings } from '@crm/shared';
+import { balanceAdjustmentSchema, BILLING_INVOICE_STATUSES, BILLING_PERIODS, createPlanSchema, FEATURE_CODES, payBillingInvoiceSchema, platformSettingsSchema, SUBSCRIPTION_STATUSES, SUPPORTED_CURRENCIES, setSubscriptionSchema, updatePlanSchema, type BillingInvoiceStatus, type BillingPeriod, type Feature, type PlatformSettings } from '@crm/shared';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/form';
@@ -13,10 +13,11 @@ import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { BillingInvoice, Plan, PlatformLogEntry, PlatformOrganization } from '@/lib/types';
+import type { Balance, BillingInvoice, Plan, PlatformLogEntry, PlatformOrganization } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
+import { cn } from '@/lib/utils';
 import { InvoiceDocument } from '../billing/InvoiceDocument';
-import { InvoiceStatusBadge, PlanPrice, SubscriptionBadge, useDate, useMoney } from '../billing/common';
+import { InvoiceStatusBadge, InvoiceSubject, PlanPrice, SubscriptionBadge, useDate, useMoney } from '../billing/common';
 
 type Tab = 'organizations' | 'invoices' | 'plans' | 'settings' | 'log';
 const usePlans = () => useQuery({ queryKey: ['platform', 'plans'], queryFn: () => api.get<Plan[]>('/platform/plans') });
@@ -179,6 +180,9 @@ function OrganizationsTab() {
   const date = useDate();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<PlatformOrganization | null>(null);
+  const [balanceOf, setBalanceOf] = useState<PlatformOrganization | null>(null);
+  const settings = useQuery({ queryKey: ['platform', 'settings'], queryFn: () => api.get<PlatformSettings>('/platform/settings') });
+  const balanceCurrency = settings.data?.balanceCurrency ?? 'UAH';
   const q = useQuery({
     queryKey: ['platform', 'organizations', search],
     queryFn: () => api.get<{ total: number; items: PlatformOrganization[] }>(`/platform/organizations?limit=200${search.trim() ? `&search=${encodeURIComponent(search.trim())}` : ''}`),
@@ -197,7 +201,7 @@ function OrganizationsTab() {
               <tr className="border-b border-slate-200">
                 <th className="px-4 py-2">{t('platform.organization')}</th><th className="px-4 py-2">{t('platform.owner')}</th>
                 <th className="px-4 py-2 text-right">{t('platform.members')}</th><th className="px-4 py-2">{t('platform.plan')}</th>
-                <th className="px-4 py-2">{t('platform.paidUntil')}</th><th className="px-4 py-2" />
+                <th className="px-4 py-2">{t('platform.paidUntil')}</th><th className="px-4 py-2 text-right">{t('billing.balance')}</th><th className="px-4 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -208,7 +212,11 @@ function OrganizationsTab() {
                   <td className="px-4 py-3 text-right tabular-nums">{o.members}</td>
                   <td className="px-4 py-3">{o.subscription ? <div className="flex flex-wrap items-center gap-2">{o.subscription.planName}<SubscriptionBadge status={o.subscription.status} /></div> : <span className="text-slate-500">{t('platform.noPlanAll')}</span>}</td>
                   <td className="px-4 py-3 tabular-nums">{o.subscription?.paidUntil ? date(o.subscription.paidUntil) : '—'}</td>
-                  <td className="px-4 py-3 text-right"><Button variant="ghost" size="sm" onClick={() => setEditing(o)}>{t('platform.changePlan')}</Button></td>
+                  <td className="px-4 py-3 text-right tabular-nums"><Money value={o.balance} currency={balanceCurrency} /></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <Button variant="ghost" size="sm" onClick={() => setEditing(o)}>{t('platform.changePlan')}</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setBalanceOf(o)}>{t('billing.balance')}</Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -217,6 +225,7 @@ function OrganizationsTab() {
         </Card>
       )}
       {editing && <SubscriptionDialog org={editing} onClose={() => setEditing(null)} />}
+      {balanceOf && <BalanceDialog org={balanceOf} onClose={() => setBalanceOf(null)} />}
     </>
   );
 }
@@ -350,7 +359,7 @@ function InvoicesTab() {
                 <tr key={i.id} className="border-b border-slate-100 last:border-0" data-testid="platform-invoice-row">
                   <td className="px-4 py-3"><Link to="/platform/invoices/$id" params={{ id: i.id }} className="font-medium text-brand-700 hover:underline">{i.number}</Link><div className="text-xs text-slate-500">{date(i.issuedOn)}</div></td>
                   <td className="px-4 py-3">{i.organization}</td>
-                  <td className="px-4 py-3">{i.planName}<div className="text-xs text-slate-500">{date(i.periodFrom)} – {date(i.periodTo)}</div></td>
+                  <td className="px-4 py-3"><InvoiceSubject invoice={i} /></td>
                   <td className="px-4 py-3 text-right tabular-nums"><Money value={i.amount} currency={i.currency} /></td>
                   <td className="px-4 py-3"><InvoiceStatusBadge status={i.status} /><div className="text-xs text-slate-500">{i.paidOn ? t('billing.paidOn', { date: date(i.paidOn) }) : i.status === 'issued' ? t('billing.dueOn', { date: date(i.dueOn) }) : ''}</div></td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -414,6 +423,10 @@ function SettingsForm({ initial }: { initial: PlatformSettings }) {
   const [seller, setSeller] = useState(initial.seller);
   const [due, setDue] = useState(String(initial.invoiceDueDays));
   const [grace, setGrace] = useState(initial.graceDays == null ? '' : String(initial.graceDays));
+  const [balanceCurrency, setBalanceCurrency] = useState(initial.balanceCurrency);
+  const [minTopup, setMinTopup] = useState(String(initial.minTopup));
+  const [sms, setSms] = useState(initial.usagePrices.sms == null ? '' : String(initial.usagePrices.sms));
+  const num = (v: string) => Number(v.replace(',', '.').replace(/\s/g, ''));
   const form = useForm(platformSettingsSchema, async (d) => {
     await api.put('/platform/settings', d);
     toast(t('common.saved'));
@@ -425,7 +438,10 @@ function SettingsForm({ initial }: { initial: PlatformSettings }) {
   );
   return (
     <Card className="max-w-3xl p-6">
-      <form noValidate className="space-y-4" onSubmit={(e) => void form.handle({ seller, invoiceDueDays: Number(due), graceDays: grace.trim() === '' ? null : Number(grace) }, e)}>
+      <form noValidate className="space-y-4" onSubmit={(e) => void form.handle({
+        seller, invoiceDueDays: Number(due), graceDays: grace.trim() === '' ? null : Number(grace),
+        balanceCurrency, minTopup: num(minTopup), usagePrices: { sms: sms.trim() === '' ? null : num(sms) },
+      }, e)}>
         {form.error && <Alert tone="error">{form.error}</Alert>}
         <h3 className="text-sm font-semibold text-slate-900">{t('platform.sellerTitle')}</h3>
         <p className="text-xs text-slate-500">{t('platform.sellerHint')}</p>
@@ -442,8 +458,86 @@ function SettingsForm({ initial }: { initial: PlatformSettings }) {
           <Field label={t('platform.invoiceDueDays')} error={f.invoiceDueDays}>{(p) => <Input {...p} inputMode="numeric" value={due} onChange={(e) => setDue(e.target.value)} />}</Field>
           <Field label={t('platform.graceDays')} hint={t('platform.graceDaysHint')} optional={t('common.optional')} error={f.graceDays}>{(p) => <Input {...p} inputMode="numeric" value={grace} onChange={(e) => setGrace(e.target.value)} />}</Field>
         </div>
+        <h3 className="pt-2 text-sm font-semibold text-slate-900">{t('platform.balanceTitle')}</h3>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label={t('platform.balanceCurrency')} error={f.balanceCurrency}>{(p) => (
+            <Select {...p} value={balanceCurrency} onChange={(e) => setBalanceCurrency(e.target.value as PlatformSettings['balanceCurrency'])}>{SUPPORTED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select>
+          )}</Field>
+          <Field label={t('platform.minTopup')} error={f.minTopup}>{(p) => <Input {...p} inputMode="decimal" value={minTopup} onChange={(e) => setMinTopup(e.target.value)} />}</Field>
+          <Field label={t('platform.smsPrice')} hint={t('platform.smsPriceHint')} optional={t('common.optional')} error={f['usagePrices.sms']}>{(p) => <Input {...p} inputMode="decimal" value={sms} onChange={(e) => setSms(e.target.value)} />}</Field>
+        </div>
         <div className="flex justify-end"><Button type="submit" loading={form.pending}>{t('common.save')}</Button></div>
       </form>
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- balance of an organization
+function BalanceDialog({ org, onClose }: { org: PlatformOrganization; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const key = ['platform', 'balance', org.id];
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<Balance>(`/platform/organizations/${org.id}/balance`) });
+  const money = useMoney(q.data?.currency ?? 'UAH');
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+  const [adj, setAdj] = useState({ amount: '', description: '' });
+  const [overdraft, setOverdraft] = useState<string | null>(null);
+  const [topup, setTopup] = useState('');
+  const refresh = () => qc.invalidateQueries({ queryKey: ['platform'] });
+  const adjust = useForm(balanceAdjustmentSchema, async (d) => {
+    await api.post(`/platform/organizations/${org.id}/balance/adjustments`, d);
+    setAdj({ amount: '', description: '' });
+    toast(t('common.saved'));
+    await refresh();
+  });
+  const saveOverdraft = useMutation({
+    mutationFn: () => api.put(`/platform/organizations/${org.id}/balance/overdraft`, { overdraftLimit: (overdraft ?? '0').replace(',', '.') || '0' }),
+    onSuccess: async () => { setOverdraft(null); toast(t('common.saved')); await refresh(); },
+  });
+  const issue = useMutation({
+    mutationFn: () => api.post<BillingInvoice>(`/platform/organizations/${org.id}/topups`, { amount: topup.replace(/\s/g, '') }),
+    onSuccess: async (inv) => { setTopup(''); toast(t('platform.invoiceIssued', { number: inv.number })); await refresh(); },
+  });
+  const err = saveOverdraft.error ?? issue.error;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={t('platform.balanceOf', { name: org.name })} wide
+      footer={<Button variant="ghost" onClick={onClose}>{t('common.close')}</Button>}>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : (
+        <div className="space-y-5">
+          <div className="text-2xl font-semibold tabular-nums" data-testid="admin-balance">{money(q.data.balance)}</div>
+          {err && <Alert tone="error">{errorMessage(t, err)}</Alert>}
+          <form noValidate className="grid gap-3 sm:grid-cols-[10rem_1fr_auto] sm:items-end" onSubmit={(e) => void adjust.handle({ amount: adj.amount.replace(/\s/g, ''), description: adj.description }, e)}>
+            <Field label={t('platform.adjustAmount')} hint={t('platform.adjustHint')} error={adjust.fields.amount}>{(p) => <Input {...p} inputMode="decimal" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} />}</Field>
+            <Field label={t('platform.adjustReason')} error={adjust.fields.description}>{(p) => <Input {...p} maxLength={300} value={adj.description} onChange={(e) => setAdj({ ...adj, description: e.target.value })} />}</Field>
+            <Button type="submit" variant="secondary" loading={adjust.pending}>{t('platform.adjust')}</Button>
+            {adjust.error && <Alert tone="error" className="sm:col-span-3">{adjust.error}</Alert>}
+          </form>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex items-end gap-2">
+              <Field label={t('platform.overdraftLimit')} hint={t('platform.overdraftHint')}>{(p) => <Input {...p} inputMode="decimal" value={overdraft ?? String(q.data.overdraftLimit)} onChange={(e) => setOverdraft(e.target.value)} />}</Field>
+              <Button variant="secondary" disabled={overdraft === null} loading={saveOverdraft.isPending} onClick={() => saveOverdraft.mutate()}>{t('common.save')}</Button>
+            </div>
+            <div className="flex items-end gap-2">
+              <Field label={t('platform.topupInvoice')}>{(p) => <Input {...p} inputMode="decimal" value={topup} onChange={(e) => setTopup(e.target.value)} />}</Field>
+              <Button variant="secondary" disabled={!topup.trim()} loading={issue.isPending} onClick={() => issue.mutate()}>{t('platform.issueForPlan')}</Button>
+            </div>
+          </div>
+          {q.data.transactions.length > 0 && (
+            <table className="w-full text-left text-sm">
+              <tbody>
+                {q.data.transactions.map((x) => (
+                  <tr key={x.id} className="border-b border-slate-100 last:border-0">
+                    <td className="whitespace-nowrap py-1.5 pr-3 text-slate-500">{when.format(new Date(x.createdAt))}</td>
+                    <td className="py-1.5 pr-3">{t(`billing.tx_${x.kind}`)} · {x.description}</td>
+                    <td className={cn('py-1.5 text-right tabular-nums', x.amount < 0 ? 'text-red-600' : 'text-emerald-700')}>{money(x.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+    </Dialog>
   );
 }

@@ -461,7 +461,8 @@ export interface Plan {
 }
 export interface Subscription { status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null; plan: Plan }
 export interface BillingInvoice {
-  id: string; tenantId: string; number: string; planId: string; planName: string; period: BillingPeriod; periodFrom: string; periodTo: string;
+  id: string; tenantId: string; kind: 'subscription' | 'topup'; number: string; planId: string | null; planName: string | null;
+  period: BillingPeriod | null; periodFrom: string | null; periodTo: string | null;
   amount: number; currency: string; status: BillingInvoiceStatus; issuedOn: string; dueOn: string; paidOn: string | null; note: string | null;
   createdAt: string; organization?: string; seller?: PlatformSettings['seller'];
 }
@@ -473,5 +474,8 @@ export interface BillingOverview {
 export interface PlatformOrganization {
   id: string; name: string; slug: string; status: Organization['status']; createdAt: string; members: number; ownerEmail: string | null;
   subscription: { planId: string; planName: string; status: SubscriptionStatus; period: BillingPeriod; paidUntil: string | null } | null;
+  balance: number;
 }
 export interface PlatformLogEntry { id: number; at: string; action: string; details: Record<string, unknown>; tenantId: string | null; admin: string | null }
+export interface BalanceTx { id: number; kind: 'topup' | 'usage' | 'adjustment'; amount: number; metric: string | null; quantity: number | null; unitPrice: number | null; description: string; ref: string | null; createdAt: string }
+export interface Balance { balance: number; overdraftLimit: number; currency: string; minTopup: number; prices: { sms: number | null }; transactions: BalanceTx[] }

@@ -57,7 +57,7 @@ export function InvoiceDocument({ admin = false }: { admin?: boolean }) {
           </thead>
           <tbody>
             <tr className="border-b border-slate-200">
-              <td className="py-3">{t('billing.serviceLine', { plan: inv.planName, from: date(inv.periodFrom), to: date(inv.periodTo) })}</td>
+              <td className="py-3">{inv.kind === 'topup' ? t('billing.topupLine') : t('billing.serviceLine', { plan: inv.planName, from: date(inv.periodFrom!), to: date(inv.periodTo!) })}</td>
               <td className="py-3 text-right tabular-nums">{money(inv.amount)}</td>
             </tr>
           </tbody>

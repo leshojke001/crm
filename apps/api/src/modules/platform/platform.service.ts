@@ -70,12 +70,13 @@ export class PlatformService {
     const cond = sql.join(where, sql` AND `);
     const rows = await this.db.tx.execute<{
       id: string; name: string; slug: string; status: string; created_at: Date; members: number; owner_email: string | null;
-      plan_id: string | null; plan_name: string | null; sub_status: string | null; period: string | null; paid_until: string | null;
+      plan_id: string | null; plan_name: string | null; sub_status: string | null; period: string | null; paid_until: string | null; balance: number;
     }>(sql`
       SELECT t.id, t.name, t.slug::text, t.status, t.created_at,
              (SELECT count(*)::int FROM app.members m WHERE m.tenant_id = t.id AND m.status = 'active') AS members,
              (SELECT u.email::text FROM app.members m JOIN platform.users u ON u.id = m.user_id WHERE m.tenant_id = t.id AND m.is_owner LIMIT 1) AS owner_email,
-             p.id AS plan_id, p.name AS plan_name, s.status AS sub_status, s.period, s.paid_until::text
+             p.id AS plan_id, p.name AS plan_name, s.status AS sub_status, s.period, s.paid_until::text,
+             coalesce((SELECT b.balance FROM platform.tenant_balances b WHERE b.tenant_id = t.id), 0)::float8 AS balance
         FROM platform.tenants t
         LEFT JOIN platform.subscriptions s ON s.tenant_id = t.id
         LEFT JOIN platform.plans p ON p.id = s.plan_id
@@ -86,7 +87,7 @@ export class PlatformService {
     return {
       total,
       items: rows.rows.map((r) => ({
-        id: r.id, name: r.name, slug: r.slug, status: r.status, createdAt: r.created_at, members: r.members, ownerEmail: r.owner_email,
+        id: r.id, name: r.name, slug: r.slug, status: r.status, createdAt: r.created_at, members: r.members, ownerEmail: r.owner_email, balance: r.balance,
         subscription: r.plan_id ? { planId: r.plan_id, planName: r.plan_name!, status: r.sub_status!, period: r.period!, paidUntil: r.paid_until } : null,
       })),
     };

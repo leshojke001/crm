@@ -2,6 +2,8 @@ import { INestApplication } from '@nestjs/common';
 import type { Client } from 'pg';
 import { FEATURE_CODES } from '@crm/shared';
 import { addMember, api, bearer, bootApp, dbAs, register, Session, uniq } from './helpers';
+import { BalanceService } from '../src/modules/platform/balance.service';
+import { DatabaseService } from '../src/db/database.service';
 
 const V = '/api/v1';
 
@@ -225,5 +227,79 @@ describe('Manual subscription invoices, overdue and read-only mode', () => {
     await post('/companies', { name: 'ТОВ Інша' }, other).expect(201);
     const log = (await get(`/platform/log?organizationId=${other.tenantId}`, admin).expect(200)).body;
     expect(log.map((l: { action: string }) => l.action)).toEqual(['organization.resumed', 'organization.suspended']);
+  });
+});
+
+describe('Organization balance for paid services', () => {
+  let app: INestApplication;
+  let db: Client;
+  let admin: Session;
+  let org: Session;
+  const get = (path: string, who: Session) => api(app).get(`${V}${path}`).set(bearer(who));
+  const post = (path: string, body: object, who: Session) => api(app).post(`${V}${path}`).set(bearer(who)).send(body);
+  const put = (path: string, body: object, who: Session) => api(app).put(`${V}${path}`).set(bearer(who)).send(body);
+  const day = () => new Date().toISOString().slice(0, 10);
+
+  beforeAll(async () => {
+    app = await bootApp();
+    db = await dbAs('owner');
+    admin = await register(app, { org: 'Balance Owner Co' });
+    await db.query('UPDATE platform.users SET is_platform_admin = true WHERE email = $1', [admin.email]);
+    org = await register(app, { org: `Balance ${uniq()}` });
+    await put('/platform/settings', { seller: { name: 'ФОП Власник' }, invoiceDueDays: 5, graceDays: null, balanceCurrency: 'UAH', minTopup: 200, usagePrices: { sms: 1.5 } }, admin).expect(200);
+  });
+  afterAll(async () => {
+    await db.query(`UPDATE platform.settings SET data = data - 'usagePrices' - 'minTopup'`);
+    await db.end();
+    await app.close();
+  });
+
+  it('starts at zero; a top-up is an invoice credited when the platform owner marks it paid', async () => {
+    expect((await get('/billing/balance', org).expect(200)).body).toMatchObject({ balance: 0, overdraftLimit: 0, currency: 'UAH', minTopup: 200, prices: { sms: 1.5 }, transactions: [] });
+    expect((await post('/billing/topups', { amount: 50 }, org).expect(400)).body.error.code).toBe('topup_too_small');
+    const inv = (await post('/billing/topups', { amount: '500,00' }, org).expect(201)).body;
+    expect(inv).toMatchObject({ kind: 'topup', amount: 500, status: 'issued', planId: null });
+    await post(`/platform/invoices/${inv.id}/pay`, { paidOn: day() }, admin).expect(200);
+    const b = (await get('/billing/balance', org).expect(200)).body;
+    expect(b.balance).toBe(500);
+    expect(b.transactions[0]).toMatchObject({ kind: 'topup', amount: 500, description: inv.number });
+    // A top-up does not touch the subscription.
+    expect((await get('/billing', org).expect(200)).body.subscription).toBeNull();
+  });
+
+  it('usage charges are append-only, idempotent and never go below the overdraft', async () => {
+    const svc = app.get(BalanceService);
+    const dbs = app.get(DatabaseService);
+    const run = <T>(fn: () => Promise<T>) => dbs.transaction({ tenantId: org.tenantId }, fn);
+    expect(await run(() => svc.charge({ tenantId: org.tenantId!, metric: 'sms', quantity: 2, description: 'SMS', idempotencyKey: 'm1' }))).toEqual({ charged: 3 });
+    expect(await run(() => svc.charge({ tenantId: org.tenantId!, metric: 'sms', quantity: 2, description: 'SMS', idempotencyKey: 'm1' }))).toEqual({ charged: 0 });
+    await expect(run(() => svc.charge({ tenantId: org.tenantId!, metric: 'sms', quantity: 1000, description: 'SMS' }))).rejects.toMatchObject({ code: 'balance_insufficient' });
+    expect((await get('/billing/balance', org).expect(200)).body.balance).toBe(497);
+    // The organization cannot credit itself or rewrite the ledger.
+    const appDb = await dbAs('app');
+    try {
+      await appDb.query('BEGIN');
+      await appDb.query(`SELECT set_config('app.tenant_id', $1, true)`, [org.tenantId]);
+      await expect(appDb.query(`INSERT INTO platform.balance_transactions (tenant_id, kind, amount, description) VALUES ($1, 'topup', 1000, 'x')`, [org.tenantId])).rejects.toThrow();
+      await appDb.query('ROLLBACK');
+      await appDb.query('BEGIN');
+      await appDb.query(`SELECT set_config('app.tenant_id', $1, true)`, [org.tenantId]);
+      await expect(appDb.query(`UPDATE platform.tenant_balances SET balance = 1000000`)).rejects.toThrow();
+      await appDb.query('ROLLBACK');
+    } finally {
+      await appDb.end();
+    }
+  });
+
+  it('the platform owner adjusts the balance and allows an overdraft', async () => {
+    expect((await post(`/platform/organizations/${org.tenantId}/balance/adjustments`, { amount: -1000, description: 'Помилка' }, admin).expect(409)).body.error.code).toBe('balance_insufficient');
+    await put(`/platform/organizations/${org.tenantId}/balance/overdraft`, { overdraftLimit: 600 }, admin).expect(200);
+    const b = (await post(`/platform/organizations/${org.tenantId}/balance/adjustments`, { amount: '-1000', description: 'Корекція' }, admin).expect(201)).body;
+    expect(b).toMatchObject({ balance: -503, overdraftLimit: 600 });
+    expect(b.transactions[0]).toMatchObject({ kind: 'adjustment', amount: -1000, description: 'Корекція' });
+    await post(`/platform/organizations/${org.tenantId}/balance/adjustments`, { amount: 0, description: 'x' }, admin).expect(400);
+    await post(`/platform/organizations/${org.tenantId}/balance/adjustments`, { amount: 10, description: 'x' }, org).expect(403);
+    const list = (await get(`/platform/organizations?search=${encodeURIComponent('Balance')}&limit=200`, admin).expect(200)).body;
+    expect(list.items.find((o: { id: string }) => o.id === org.tenantId).balance).toBe(-503);
   });
 });
