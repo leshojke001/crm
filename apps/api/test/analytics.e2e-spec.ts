@@ -8,6 +8,7 @@ describe('Analytics: sales report', () => {
   let app: INestApplication;
   let owner: Session;
   let employee: Session & { memberId: string };
+  let ids: { a: string; cable: string };
   const post = (path: string, body: object, who: Session = owner) => api(app).post(`${V}${path}`).set(bearer(who)).send(body);
   const get = (path: string, who: Session = owner) => api(app).get(`${V}${path}`).set(bearer(who));
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
@@ -24,6 +25,7 @@ describe('Analytics: sales report', () => {
     const cat = (await post('/product-categories', { name: 'Кабелі' }).expect(201)).body.id;
     const cable = (await post('/products', { name: 'Кабель', categoryId: cat, vatRate: 20, variants: [{ price: 120, sku: 'CAB-1' }] }).expect(201)).body.variants[0].id;
     const work = (await post('/products', { kind: 'service', name: 'Монтаж', vatRate: 20, variants: [{ price: 600, sku: 'SRV-1' }] }).expect(201)).body.variants[0].id;
+    ids = { a, cable };
     const wh = (await get('/warehouses')).body[0].id;
     await post('/stock-documents', { kind: 'receipt', warehouseId: wh, lines: [{ variantId: cable, qty: 20, unitCost: 60 }] }).expect(201);
     const o1 = (await post('/orders', { companyId: a, items: [{ variantId: cable, qty: 2 }, { variantId: work, qty: 1 }] }).expect(201)).body;
@@ -102,6 +104,30 @@ describe('Analytics: sales report', () => {
       expect(r.rows).toHaveLength(1);
       expect(r.rows[0].memberId).toBe(employee.memberId);
       expect(r.rows[0].sales).toEqual({ orders: 1, revenue: 480 });
+    });
+  });
+
+  describe('clients', () => {
+    beforeAll(async () => {
+      const db = await dbAs('owner');
+      const shipAt = async (companyId: string, days: number) => {
+        const o = (await post('/orders', { companyId, items: [{ variantId: ids.cable, qty: 1 }] }).expect(201)).body;
+        await post(`/orders/${o.id}/ship`, {}).expect(200);
+        await db.query(`update app.orders set shipped_at = now() - make_interval(days => $2) where id = $1`, [o.id, days]);
+      };
+      await shipAt(ids.a, 30);                                                       // Альфа bought before: returning
+      await shipAt((await post('/companies', { name: 'Гамма' }).expect(201)).body.id, 60); // bought only before: lapsed
+      await db.end();
+    });
+
+    it('ranks clients with ABC and RFM, tells new from returning, lists lapsed ones', async () => {
+      const r = (await get(`/analytics/clients?from=${daysAgo(6)}&to=${today}`).expect(200)).body;
+      expect(r.summary).toMatchObject({ clients: 2, revenue: 1320, new: 1, returning: 1, newRevenue: 480, lapsed: 1, abc: { A: { clients: 2, revenue: 1320 }, B: { clients: 0 } } });
+      expect(r.rows.map((x: { name: string; revenue: number; isNew: boolean; ordersEver: number; abc: string }) => [x.name, x.revenue, x.isNew, x.ordersEver, x.abc]))
+        .toEqual([['Альфа', 840, false, 2, 'A'], ['Бета', 480, true, 1, 'A']]);
+      expect(r.rows[1]).toMatchObject({ segment: 'new', type: 'company', daysSinceLast: 0, share: 36.4 });
+      expect(r.lapsed).toEqual([expect.objectContaining({ name: 'Гамма', ordersEver: 1, revenueEver: 120 })]);
+      expect(r.lapsed[0].lastOn < daysAgo(6)).toBe(true);
     });
   });
 });

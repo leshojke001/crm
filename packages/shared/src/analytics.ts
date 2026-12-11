@@ -23,3 +23,35 @@ export function autoBucket(from: string, to: string): (typeof BUCKETS)[number] {
 
 /** KPI of employees for a period. */
 export const teamReportQuerySchema = z.object({ from: isoDate, to: isoDate }).and(range);
+
+/** Clients for a period: ABC by revenue, RFM, new and returning, lapsed. */
+export const clientsReportQuerySchema = z.object({ from: isoDate, to: isoDate }).and(range);
+export const CLIENT_SEGMENTS = ['champions', 'loyal', 'new', 'promising', 'at_risk', 'sleeping'] as const;
+export type ClientSegment = (typeof CLIENT_SEGMENTS)[number];
+
+/** ABC class by the cumulative share of revenue: A — first 80 %, B — next 15 %, C — the rest. */
+export function abcClasses(values: number[]): ('A' | 'B' | 'C')[] {
+  const total = values.reduce((s, v) => s + Math.max(v, 0), 0);
+  let acc = 0;
+  return values.map((v) => {
+    const before = acc;
+    acc += Math.max(v, 0);
+    if (!total) return 'C';
+    return before / total < 0.8 ? 'A' : before / total < 0.95 ? 'B' : 'C';
+  });
+}
+
+/** 1–5 by quantile of v among all values (higher is better; ties share the score). */
+export function quintile(v: number, all: number[]): number {
+  if (all.length <= 1) return 3;
+  const below = all.filter((x) => x < v).length;
+  return Math.min(5, Math.floor((below / all.length) * 5) + 1);
+}
+
+export function rfmSegment(r: number, f: number, isNew: boolean): ClientSegment {
+  if (isNew) return 'new';
+  if (r >= 4 && f >= 4) return 'champions';
+  if (f >= 4) return r <= 2 ? 'at_risk' : 'loyal';
+  if (r >= 4) return 'promising';
+  return r <= 2 && f >= 3 ? 'at_risk' : 'sleeping';
+}
