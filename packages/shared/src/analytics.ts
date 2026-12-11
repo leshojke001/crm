@@ -20,3 +20,6 @@ export function autoBucket(from: string, to: string): (typeof BUCKETS)[number] {
   const days = (Date.parse(to) - Date.parse(from)) / 864e5 + 1;
   return days <= 62 ? 'day' : days <= 190 ? 'week' : 'month';
 }
+
+/** KPI of employees for a period. */
+export const teamReportQuerySchema = z.object({ from: isoDate, to: isoDate }).and(range);

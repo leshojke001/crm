@@ -631,6 +631,10 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByLabel('Групувати').selectOption({ label: 'За товарами' });
   await p.locator('th', { hasText: 'За товарами' }).waitFor();
   await shot(p, '28-analytics-sales');
+  await p.getByRole('tab', { name: 'Команда' }).click();
+  await p.locator('th', { hasText: 'Співробітник' }).waitFor();
+  await p.locator('tbody tr').first().waitFor();
+  await shot(p, '29-analytics-team');
 
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();

@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   'team.member.update': { module: 'team' },
   'team.role.read': { module: 'team' },
   'team.role.manage': { module: 'team' },
+  'analytics.team.read': { module: 'team' },
   'audit.log.read': { module: 'audit' },
   'crm.client.read': { module: 'crm', scoped: true },
   'crm.client.create': { module: 'crm' },

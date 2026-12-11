@@ -10,24 +10,26 @@ import { Tabs } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { SalesReport } from '@/lib/types';
+import type { SalesReport, TeamReport } from '@/lib/types';
 import { Delta, useFormat } from '../dashboard/Kpi';
 import { RevenueChart, useBucketLabel } from '../dashboard/RevenueChart';
 import { RangePicker, downloadCsv, useRange } from './common';
 
-type Tab = 'sales';
+type Tab = 'sales' | 'team';
 
 /** Reports: sales (more tabs follow: team, clients, stock). */
 export function AnalyticsPage() {
   const { t } = useTranslation();
   const { can } = useSession();
-  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }] as const).filter((x) => can(x.perm));
+  const tabs = ([{ id: 'sales', label: t('analytics.sales'), perm: 'sales.order.read' }, { id: 'team', label: t('analytics.team'), perm: null }] as const)
+    .filter((x) => !x.perm || can(x.perm));
   const [tab, setTab] = useState<Tab>(tabs[0]?.id ?? 'sales');
   return (
     <>
       <PageHeader title={t('analytics.title')} subtitle={t('analytics.subtitle')} />
       {tabs.length > 1 && <Tabs<Tab> value={tab} onChange={setTab} tabs={tabs.map((x) => ({ id: x.id, label: x.label }))} />}
       {tab === 'sales' && <SalesTab />}
+      {tab === 'team' && <TeamTab />}
     </>
   );
 }
@@ -114,5 +116,72 @@ function SalesBody({ data }: { data: SalesReport }) {
         )}
       </Card>
     </>
+  );
+}
+
+function TeamTab() {
+  const { t, i18n } = useTranslation();
+  const r = useRange('month');
+  const q = useQuery({
+    queryKey: ['analytics-team', r.range], placeholderData: keepPreviousData,
+    queryFn: () => api.get<TeamReport>(`/analytics/team?from=${r.range.from}&to=${r.range.to}`),
+  });
+  const pct = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const d = q.data;
+  const f = useFormat(d?.currency ?? 'UAH');
+  const has = (k: 'sales' | 'deals' | 'tasks' | 'calls' | 'newClients') => !!d?.rows.some((x) => x[k] !== undefined);
+  const p = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${pct.format(v)}%`);
+  type Row = TeamReport['rows'][number];
+  type Col = { group: string; label: string; get: (x: Row) => string | number; raw: (x: Row) => string | number | null; show: boolean };
+  const all: Col[] = !d ? [] : [
+    { group: 'sales', label: t('analytics.orders'), get: (x) => f.num(x.sales?.orders ?? 0), raw: (x) => x.sales?.orders ?? 0, show: has('sales') },
+    { group: 'sales', label: t('analytics.revenue'), get: (x) => f.money(x.sales?.revenue ?? 0), raw: (x) => x.sales?.revenue ?? 0, show: has('sales') },
+    { group: 'sales', label: t('analytics.margin'), get: (x) => f.money(x.sales?.margin ?? 0), raw: (x) => x.sales?.margin ?? 0, show: has('sales') && d.withCost },
+    { group: 'deals', label: t('analytics.dealsNew'), get: (x) => x.deals?.created ?? 0, raw: (x) => x.deals?.created ?? 0, show: has('deals') },
+    { group: 'deals', label: t('analytics.dealsWon'), get: (x) => `${x.deals?.won ?? 0} · ${f.money(x.deals?.wonAmount ?? 0)}`, raw: (x) => x.deals?.wonAmount ?? 0, show: has('deals') },
+    { group: 'deals', label: t('analytics.winRate'), get: (x) => p(x.deals?.winRate), raw: (x) => x.deals?.winRate ?? null, show: has('deals') },
+    { group: 'tasks', label: t('analytics.tasksDone'), get: (x) => x.tasks?.done ?? 0, raw: (x) => x.tasks?.done ?? 0, show: has('tasks') },
+    { group: 'tasks', label: t('analytics.onTime'), get: (x) => p(x.tasks?.onTimePct), raw: (x) => x.tasks?.onTimePct ?? null, show: has('tasks') },
+    { group: 'tasks', label: t('analytics.overdueNow'), get: (x) => x.tasks?.overdue ?? 0, raw: (x) => x.tasks?.overdue ?? 0, show: has('tasks') },
+    { group: 'calls', label: t('analytics.callsOut'), get: (x) => x.calls?.outgoing ?? 0, raw: (x) => x.calls?.outgoing ?? 0, show: has('calls') },
+    { group: 'calls', label: t('analytics.callsIn'), get: (x) => x.calls?.answered ?? 0, raw: (x) => x.calls?.answered ?? 0, show: has('calls') },
+    { group: 'calls', label: t('analytics.callsMissed'), get: (x) => x.calls?.missed ?? 0, raw: (x) => x.calls?.missed ?? 0, show: has('calls') },
+    { group: 'calls', label: t('analytics.talkMin'), get: (x) => x.calls?.talkMin ?? 0, raw: (x) => x.calls?.talkMin ?? 0, show: has('calls') },
+    { group: 'clients', label: t('analytics.newClients'), get: (x) => x.newClients ?? 0, raw: (x) => x.newClients ?? 0, show: has('newClients') },
+  ];
+  const cols = all.filter((c) => c.show);
+  const groups = cols.reduce<{ group: string; span: number }[]>((a, c) => (a.at(-1)?.group === c.group ? (a.at(-1)!.span++, a) : [...a, { group: c.group, span: 1 }]), []);
+  const exportCsv = () => d && downloadCsv(`team-${d.from}-${d.to}.csv`, [t('analytics.employee'), ...cols.map((c) => `${t(`analytics.group_${c.group}`)}: ${c.label}`)],
+    d.rows.map((x) => [x.name, ...cols.map((c) => c.raw(x))]));
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <RangePicker r={r} />
+        {d && !d.all && <span className="text-sm text-slate-500">{t('analytics.onlyMine')}</span>}
+      </div>
+      <Card className="overflow-x-auto">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
+          <span className="text-sm font-medium text-slate-700">{t('analytics.team')}</span>
+          <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!d?.rows.length}><Download className="h-4 w-4" />{t('analytics.exportCsv')}</Button>
+        </div>
+        {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error" className="m-4">{errorMessage(t, q.error)}</Alert> : !d!.rows.length ? <EmptyState>{t('analytics.noTeam')}</EmptyState> : (
+          <table className="w-full text-left text-sm tabular-nums">
+            <thead className="text-xs text-slate-500">
+              <tr className="uppercase"><th className="px-4 pt-2" />{groups.map((g) => <th key={g.group} colSpan={g.span} className="border-l border-slate-100 px-3 pt-2 text-center">{t(`analytics.group_${g.group}`)}</th>)}</tr>
+              <tr><th className="px-4 py-2">{t('analytics.employee')}</th>{cols.map((c, i) => <th key={i} className="whitespace-nowrap px-3 py-2 text-right font-medium">{c.label}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {d!.rows.map((x) => (
+                <tr key={x.memberId} className={x.active ? '' : 'text-slate-400'}>
+                  <td className="whitespace-nowrap px-4 py-2">{x.name}{!x.active && <span className="ml-1 text-xs">({t('analytics.former')})</span>}</td>
+                  {cols.map((c, i) => <td key={i} className="whitespace-nowrap px-3 py-2 text-right">{c.get(x)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <p className="text-xs text-slate-500">{t('analytics.teamNote')}</p>
+    </div>
   );
 }

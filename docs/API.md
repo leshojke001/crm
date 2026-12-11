@@ -399,3 +399,4 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | Метод | Путь | Доступ | Описание |
 |---|---|---|---|
 | GET | `/analytics/sales?from=&to=&groupBy=period\|manager\|company\|product\|category&bucket=day\|week\|month` | 🏢 (`sales.order.read`) | Отгруженные заказы за вычетом возвратов, в базовой валюте: `totals{orders, qty, revenue, net, cost?, margin?, marginPct?}`, `previous` (тот же интервал раньше), `rows[{key, label, …totals, share}]`. `cost`/`margin` — только с `catalog.cost.read` (`withCost`). Период ≤ 3 лет (`period_invalid`, `period_too_long`). |
+| GET | `/analytics/team?from=&to=` | 🔑 (все; всю команду — `analytics.team.read`) | KPI по сотрудникам: `rows[{memberId, name, active, sales?{orders, revenue, margin?}, deals?{created, won, wonAmount, lost, open, winRate}, tasks?{done, overdue, onTimePct}, calls?{outgoing, answered, missed, talkMin}, newClients?}]`, `all`, `withCost`. |

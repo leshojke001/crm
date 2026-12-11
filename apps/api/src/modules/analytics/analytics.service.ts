@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { autoBucket, type salesReportQuerySchema } from '@crm/shared';
+import { autoBucket, type salesReportQuerySchema, type teamReportQuerySchema } from '@crm/shared';
 import { currentMember } from '../../common/request-context';
 import { DatabaseService } from '../../db/database.service';
 
@@ -108,5 +108,70 @@ export class AnalyticsService {
         share: t.revenue ? Math.round((n(r.revenue) / t.revenue) * 1000) / 10 : 0,
       })),
     };
+  }
+
+  /**
+   * KPI of employees: sales (shipped orders they are responsible for), deals, tasks, calls and new clients.
+   * Without analytics.team.read a member sees only their own row. Blocks follow the viewer's module permissions.
+   */
+  async team(q: z.output<typeof teamReportQuerySchema>) {
+    const me = currentMember();
+    const can = (p: string) => me.permissions.has(p);
+    const all = can('analytics.team.read');
+    const currency = await this.currency();
+    const from = at(q.from), to = at(addDays(q.to, 1));
+    const who = all ? sql`true` : sql`m.id = ${me.id}`;
+    const members = (await this.db.tx.execute<{ id: string; name: string; status: string }>(sql`
+      SELECT m.id, u.full_name AS name, m.status FROM app.members m JOIN platform.users u ON u.id = m.user_id
+      WHERE ${who} ORDER BY u.full_name`)).rows;
+    const by = async (query: SQL) => new Map((await this.db.tx.execute<Record<string, unknown>>(query)).rows.map((r) => [r.member_id as string, r]));
+    const sales = can('sales.order.read') ? await by(sql`
+      WITH ${this.salesLines(currency, q.from, q.to)}
+      SELECT x.owner_id AS member_id, count(DISTINCT x.order_id) AS orders, sum(x.revenue) AS revenue, sum(x.net) AS net, sum(x.cost) AS cost
+      FROM x WHERE x.owner_id IS NOT NULL GROUP BY x.owner_id`) : null;
+    const deals = can('crm.deal.read') ? await by(sql`
+      SELECT owner_id AS member_id,
+             count(*) FILTER (WHERE created_at >= ${from} AND created_at < ${to}) AS created,
+             count(*) FILTER (WHERE status = 'won' AND closed_at >= ${from} AND closed_at < ${to}) AS won,
+             coalesce(sum(amount) FILTER (WHERE status = 'won' AND closed_at >= ${from} AND closed_at < ${to} AND currency = ${currency}), 0) AS won_amount,
+             count(*) FILTER (WHERE status = 'lost' AND closed_at >= ${from} AND closed_at < ${to}) AS lost,
+             count(*) FILTER (WHERE status = 'open') AS open
+      FROM app.deals WHERE deleted_at IS NULL AND owner_id IS NOT NULL GROUP BY owner_id`) : null;
+    const tasks = can('task.task.read') ? await by(sql`
+      SELECT assignee_id AS member_id,
+             count(*) FILTER (WHERE status = 'done' AND completed_at >= ${from} AND completed_at < ${to}) AS done,
+             count(*) FILTER (WHERE status = 'done' AND completed_at >= ${from} AND completed_at < ${to} AND due_at IS NOT NULL AND completed_at <= due_at) AS on_time,
+             count(*) FILTER (WHERE status = 'done' AND completed_at >= ${from} AND completed_at < ${to} AND due_at IS NOT NULL) AS with_due,
+             count(*) FILTER (WHERE status = 'open' AND due_at < now()) AS overdue
+      FROM app.tasks WHERE assignee_id IS NOT NULL GROUP BY assignee_id`) : null;
+    const calls = can('crm.client.read') ? await by(sql`
+      SELECT member_id,
+             count(*) FILTER (WHERE direction = 'out') AS outgoing,
+             count(*) FILTER (WHERE direction = 'in' AND status = 'answered') AS answered,
+             count(*) FILTER (WHERE direction = 'in' AND status IN ('missed', 'no_answer')) AS missed,
+             coalesce(sum(talk_sec), 0) AS talk_sec
+      FROM app.calls WHERE member_id IS NOT NULL AND started_at >= ${from} AND started_at < ${to} GROUP BY member_id`) : null;
+    const clients = can('crm.client.read') ? await by(sql`
+      SELECT created_by AS member_id, count(*) AS created FROM (
+        SELECT created_by FROM app.companies WHERE created_at >= ${from} AND created_at < ${to} AND deleted_at IS NULL
+        UNION ALL SELECT created_by FROM app.contacts WHERE created_at >= ${from} AND created_at < ${to} AND deleted_at IS NULL
+      ) c WHERE created_by IS NOT NULL GROUP BY created_by`) : null;
+    const withCost = can('catalog.cost.read');
+    const rows = members
+      .map((m) => {
+        const s = sales?.get(m.id), d = deals?.get(m.id), t = tasks?.get(m.id), c = calls?.get(m.id), cl = clients?.get(m.id);
+        const won = n(d?.won), lost = n(d?.lost);
+        return {
+          memberId: m.id, name: m.name, active: m.status === 'active',
+          ...(sales && { sales: { orders: n(s?.orders), revenue: r2(n(s?.revenue)), ...(withCost && { margin: r2(n(s?.net) - n(s?.cost)) }) } }),
+          ...(deals && { deals: { created: n(d?.created), won, wonAmount: r2(n(d?.won_amount)), lost, open: n(d?.open), winRate: won + lost ? Math.round((won / (won + lost)) * 1000) / 10 : null } }),
+          ...(tasks && { tasks: { done: n(t?.done), overdue: n(t?.overdue), onTimePct: n(t?.with_due) ? Math.round((n(t?.on_time) / n(t?.with_due)) * 1000) / 10 : null } }),
+          ...(calls && { calls: { outgoing: n(c?.outgoing), answered: n(c?.answered), missed: n(c?.missed), talkMin: Math.round(n(c?.talk_sec) / 60) } }),
+          ...(clients && { newClients: n(cl?.created) }),
+        };
+      })
+      // former employees only when they did something in the period
+      .filter((r) => r.active || [r.sales?.orders, r.deals?.created, r.deals?.won, r.tasks?.done, r.calls?.outgoing, r.calls?.answered, r.newClients].some((v) => v));
+    return { from: q.from, to: q.to, currency, all, withCost, rows };
   }
 }
