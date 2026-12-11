@@ -109,7 +109,7 @@ const routes = [
     createRoute({ getParentRoute: () => app, path: '/structure', component: guarded('org.settings.read', StructurePage) }),
     createRoute({ getParentRoute: () => app, path: '/roles', component: guarded('team.role.read', RolesPage) }),
     createRoute({ getParentRoute: () => app, path: '/audit', component: guarded('audit.log.read', AuditPage) }),
-    createRoute({ getParentRoute: () => app, path: '/integrations', component: guarded(['integration.shop.manage', 'finance.provider.manage', 'integration.webhook.manage'], IntegrationsPage) }),
+    createRoute({ getParentRoute: () => app, path: '/integrations', component: guarded(['integration.shop.manage', 'finance.provider.manage', 'integration.carrier.manage', 'integration.webhook.manage'], IntegrationsPage) }),
     createRoute({ getParentRoute: () => app, path: '/settings', component: guarded('org.settings.read', OrganizationSettingsPage) }),
     createRoute({ getParentRoute: () => app, path: '/profile', component: ProfilePage }),
   ]),

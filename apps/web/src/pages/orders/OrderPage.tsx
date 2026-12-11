@@ -16,6 +16,7 @@ import type { Order, ProductStock } from '@/lib/types';
 import { InfoRow } from '../clients/common';
 import { useQty } from '../catalog/common';
 import { useContractTitle } from '../contracts/common';
+import { DeliveryCard } from '../shipping/DeliveryCard';
 import { useMoney } from '../deals/common';
 import { OrderStatusBadge } from './common';
 import { InvoiceStatusBadge, PaymentDialog } from '../invoices/common';
@@ -185,6 +186,7 @@ export function OrderPage() {
               {o.returnedTotal > 0 && <div className="flex justify-between gap-6 text-amber-700"><dt>{t('orders.returnedTotal')}</dt><dd>{money(o.returnedTotal, o.currency)}</dd></div>}
             </dl>
           </Card>
+          <DeliveryCard order={o} />
           {o.returns.length > 0 && (
             <Card className="p-5">
               <h2 className="mb-3 font-semibold text-slate-900">{t('orders.returns')}</h2>

@@ -45,7 +45,7 @@ export function AppShell() {
     { to: '/structure', label: t('nav.structure'), icon: Network, permission: 'org.settings.read' },
     { to: '/roles', label: t('nav.roles'), icon: ShieldCheck, permission: 'team.role.read' },
     { to: '/audit', label: t('nav.audit'), icon: History, permission: 'audit.log.read' },
-    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'finance.provider.manage', 'integration.webhook.manage'] },
+    { to: '/integrations', label: t('nav.integrations'), icon: Plug, permission: ['integration.shop.manage', 'finance.provider.manage', 'integration.carrier.manage', 'integration.webhook.manage'] },
     { to: '/settings', label: t('nav.settings'), icon: Building2, permission: 'org.settings.read' },
   ].filter((i) => !i.permission || [i.permission].flat().some((p) => can(p as PermissionCode))) as NavItem[];
 

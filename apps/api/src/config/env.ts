@@ -33,7 +33,8 @@ const envSchema = z
     /** Public address of the API for callbacks from payment providers (…/api/v1/…). Default: APP_URL (the web app proxies /api). */
     PUBLIC_API_URL: z.string().url().optional(),
     MONOBANK_API_URL: z.string().url().default('https://api.monobank.ua'),
-    /** Background jobs in this process (webhook delivery). Turn off on extra API replicas if you run a separate worker. */
+    NOVAPOSHTA_API_URL: z.string().url().default('https://api.novaposhta.ua/v2.0/json/'),
+    /** Background jobs in this process (webhook delivery, parcel tracking). Turn off on extra API replicas if you run a separate worker. */
     WORKER_ENABLED: bool.default(true),
     /** Webhooks to private / local addresses (development only; refused in production). */
     WEBHOOKS_ALLOW_PRIVATE: bool.optional(),

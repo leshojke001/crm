@@ -49,6 +49,7 @@ export const PERMISSIONS = {
   'finance.provider.manage': { module: 'finance' },
   'integration.shop.manage': { module: 'integrations' },
   'integration.webhook.manage': { module: 'integrations' },
+  'integration.carrier.manage': { module: 'integrations' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;

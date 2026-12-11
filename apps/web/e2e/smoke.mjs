@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 
 // require() so that a globally installed Playwright (NODE_PATH) also works
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { startFakeNovaPoshta } from './fake-novaposhta.mjs';
 
 const BASE = process.env.BASE_URL ?? 'http://localhost:5173';
 const SHOTS = process.env.SHOTS_DIR;
@@ -15,6 +16,9 @@ const stamp = Date.now();
 const ownerEmail = `owner${stamp}@example.com`;
 const empEmail = `emp${stamp}@example.com`;
 const PASSWORD = 'Secret12345';
+// Nova Poshta step: the API must be started with NOVAPOSHTA_API_URL=http://127.0.0.1:<port>/
+const NP_PORT = process.env.FAKE_NOVAPOSHTA_PORT;
+const npServer = NP_PORT ? await startFakeNovaPoshta(Number(NP_PORT)) : null;
 
 const browser = await chromium.launch();
 const errors = [];
@@ -438,6 +442,38 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.waitForSelector('text=Очікує оплати');
   await shot(p, '19-payment-link');
 
+  // 6n. Nova Poshta connected (fake carrier), a delivery note for order № 1, status refreshed
+  if (npServer) {
+    await p.goto(`${BASE}/integrations`);
+    await p.getByRole('tab', { name: 'Доставка' }).click();
+    await p.getByLabel('Ключ API').fill('np-key');
+    await p.getByRole('button', { name: 'Підключити' }).click();
+    await p.waitForSelector('text=ФОП Демо Відправник');
+    await p.getByLabel('Місто').fill('Ки');
+    await p.getByRole('option', { name: /Київ/ }).click();
+    await p.getByLabel('Відділення або поштомат').fill('1');
+    await p.getByRole('option', { name: /Відділення №1/ }).click();
+    await p.getByRole('button', { name: 'Зберегти' }).click();
+    await p.locator('div.p-5', { has: p.locator('h2:has-text("Нова пошта")') }).getByText('Підключено').waitFor();
+    await p.goto(`${BASE}/orders`);
+    await p.getByRole('link', { name: '1', exact: true }).click();
+    await p.waitForSelector('h1:has-text("Замовлення № 1")');
+    await p.getByRole('button', { name: 'Створити ТТН' }).click();
+    d = p.getByRole('dialog');
+    await d.getByLabel('Прізвище').fill('Шевченко');
+    await d.getByLabel('Імʼя').fill('Тарас');
+    await d.getByLabel('Телефон отримувача').fill('050 111 22 33');
+    await d.getByLabel('Місто').fill('Льв');
+    await p.getByRole('option', { name: /Львів/ }).click();
+    await d.getByLabel('Відділення або поштомат').fill('2');
+    await p.getByRole('option', { name: /Відділення №2/ }).click();
+    await d.getByRole('button', { name: 'Створити ТТН' }).click();
+    await p.waitForSelector('text=/Накладну 2045\\d+ створено/');
+    await p.getByRole('button', { name: 'Оновити статус' }).click();
+    await p.waitForSelector('text=Відправлення прямує до міста отримувача');
+    await shot(p, '20-delivery-note');
+  }
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
@@ -467,4 +503,5 @@ await e.waitForSelector('text=Вітаємо, Марія');
   process.exitCode = 1;
 } finally {
   await browser.close();
+  npServer?.close();
 }
