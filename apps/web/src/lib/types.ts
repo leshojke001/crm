@@ -262,3 +262,19 @@ export interface PaymentRow {
   invoice: { id: string; number: number | null } | null; return: { id: string; number: number | null; orderId: string | null } | null;
   company: { id: string; name: string | null } | null; by: string | null;
 }
+
+export interface Dashboard {
+  period: string; from: string; currency: string;
+  sales?: {
+    orders: number; revenue: number; avgOrder: number; prevOrders: number; prevRevenue: number;
+    open: { new: number; confirmed: number; shipped: number };
+    bucket: 'day' | 'week' | 'month'; series: { bucket: string; revenue: number; orders: number }[];
+    top: { name: string; variantId: string; qty: number; amount: number }[];
+  };
+  deals?: { open: number; openAmount: number; won: number; wonAmount: number; lost: number; created: number; winRate: number | null };
+  clients?: { companies: number; newCompanies: number; prevNewCompanies: number; contacts: number; newContacts: number };
+  tasks?: { open: number; overdue: number; done: number };
+  finance?: { receivable: number; unpaid: number; overdueAmount: number; overdue: number; received: number; refunded: number };
+  inventory?: { products: number; inStock: number; low: number; expiring: number; value?: number };
+  team?: { active: number; total: number };
+}

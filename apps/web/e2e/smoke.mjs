@@ -302,6 +302,16 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByRole('link', { name: 'Кава зернова 1 кг' }).click();
   await p.waitForSelector('text=Залишок: 6 шт');
 
+  // 6h. the home page shows the KPI of this sale: revenue, top seller, money received
+  await p.getByRole('link', { name: 'Огляд' }).first().click();
+  await p.waitForSelector('text=Найбільше продажів');
+  await p.getByRole('button', { name: 'Показати таблицею' }).click();
+  await p.waitForSelector('th:has-text("Виручка")');
+  await p.getByRole('button', { name: 'Показати графік' }).click();
+  if (await p.getByText('За цей період продажів немає.').count()) throw new Error('dashboard shows no sales');
+  await p.getByText('Надійшло оплат').waitFor();
+  await shot(p, '14-dashboard');
+
   // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
