@@ -443,4 +443,12 @@ export interface ClientsReport {
   })[];
   lapsed: (ClientRef & { lastOn: string; ordersEver: number; revenueEver: number })[];
 }
+export interface StockReport {
+  from: string; to: string; days: number; warehouseId: string | null; withCost: boolean; lowCoverDays: number;
+  summary: { inStock: number; units: number; value?: number; out: number; low: number; dead: number; deadValue?: number };
+  rows: {
+    variantId: string; productId: string; name: string; sku: string; unit: string; category: string | null; onHand: number; reserved: number; minQty: number | null;
+    sold: number; perDay: number; coverDays: number | null; turnover: number | null; lastSale: string | null; status: 'out' | 'low' | 'dead' | 'ok'; value?: number;
+  }[];
+}
 export interface FiscalPeriod { month: string; status: 'open' | 'closed'; closedAt: string | null; closedBy: string | null }

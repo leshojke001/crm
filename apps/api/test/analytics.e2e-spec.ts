@@ -130,4 +130,21 @@ describe('Analytics: sales report', () => {
       expect(r.lapsed[0].lastOn < daysAgo(6)).toBe(true);
     });
   });
+
+  describe('stock', () => {
+    it('values stock, measures sales speed and finds slow and dead goods', async () => {
+      const lamp = (await post('/products', { name: 'Стара лампа', variants: [{ price: 30, sku: 'LMP-1' }] }).expect(201)).body.variants[0].id;
+      const wh = (await get('/warehouses')).body[0].id;
+      await post('/stock-documents', { kind: 'receipt', warehouseId: wh, lines: [{ variantId: lamp, qty: 5, unitCost: 10 }] }).expect(201);
+      const r = (await get(`/analytics/stock?from=${daysAgo(6)}&to=${today}`).expect(200)).body;
+      expect(r).toMatchObject({ days: 7, withCost: true, summary: { inStock: 2, units: 17, value: 770, out: 0, low: 1, dead: 1, deadValue: 50 } });
+      expect(r.rows.map((x: { sku: string; onHand: number; sold: number; coverDays: number | null; status: string; value: number }) => [x.sku, x.onHand, x.sold, x.coverDays, x.status, x.value]))
+        .toEqual([['CAB-1', 12, 8, 11, 'low', 720], ['LMP-1', 5, 0, null, 'dead', 50]]);
+      expect(r.rows[0]).toMatchObject({ category: 'Кабелі', lastSale: today, perDay: 1.14, turnover: 0.67 });
+      const e = (await get(`/analytics/stock?from=${daysAgo(6)}&to=${today}&warehouseId=${wh}`, employee).expect(200)).body;
+      expect(e.withCost).toBe(false);
+      expect(e.summary.value).toBeUndefined();
+      expect(e.rows[0]).not.toHaveProperty('value');
+    });
+  });
 });

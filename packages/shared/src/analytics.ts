@@ -55,3 +55,9 @@ export function rfmSegment(r: number, f: number, isNew: boolean): ClientSegment 
   if (r >= 4) return 'promising';
   return r <= 2 && f >= 3 ? 'at_risk' : 'sleeping';
 }
+
+/** Stock: value, sales speed, days of cover, dead stock. */
+export const stockReportQuerySchema = z.object({ from: isoDate, to: isoDate, warehouseId: z.string().uuid().optional() }).and(range);
+export const STOCK_STATUSES = ['out', 'low', 'dead', 'ok'] as const;
+/** Fewer days of cover than this is "low". */
+export const LOW_COVER_DAYS = 14;

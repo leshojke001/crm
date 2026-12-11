@@ -1,6 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import type { z } from 'zod';
-import { clientsReportQuerySchema, salesReportQuerySchema, teamReportQuerySchema } from '@crm/shared';
+import { clientsReportQuerySchema, salesReportQuerySchema, stockReportQuerySchema, teamReportQuerySchema } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AnalyticsService } from './analytics.service';
@@ -19,4 +19,7 @@ export class AnalyticsController {
 
   @Get('clients') @RequirePermissions('sales.order.read', 'crm.client.read')
   clients(@Query(new ZodPipe(clientsReportQuerySchema)) q: z.output<typeof clientsReportQuerySchema>) { return this.analytics.clients(q); }
+
+  @Get('stock') @RequirePermissions('inventory.stock.read')
+  stock(@Query(new ZodPipe(stockReportQuerySchema)) q: z.output<typeof stockReportQuerySchema>) { return this.analytics.stock(q); }
 }

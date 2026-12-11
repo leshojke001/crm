@@ -394,6 +394,12 @@ export const en = {
     segHint_champions: 'Buy often and recently', segHint_loyal: 'Buy often', segHint_new: 'First purchase in this period', segHint_promising: 'Bought recently but rarely',
     segHint_at_risk: 'Bought often but long ago — worth a reminder', segHint_sleeping: 'Bought rarely and long ago',
     clientsNote: 'A client is a company or, for orders without a company, a contact. ABC: A are the clients giving the first 80 % of revenue, B the next 15 %, C the rest. New means the first shipped purchase is in this period.',
+    stock: 'Stock', warehouse: 'Warehouse', allWarehouses: 'All warehouses', product: 'Product', category: 'Category', onHand: 'On hand', reserved: 'Reserved', reservedN: 'reserved {{n}}',
+    soldQty: 'Sold', perDay: 'Per day', coverDays: 'Days of cover', turnover: 'Turnover', lastSale: 'Last sale', stockValue: 'Stock value', status: 'Status',
+    inStock: 'Products in stock', unitsTotal: 'units: {{n}}', atCost: 'at cost', runningOut: 'Running out', runningOutHint: 'out of stock: {{out}}; the rest have under {{days}} days of cover',
+    deadStock: 'Dead stock', deadHint: 'In stock but not selling', noStock: 'No products.',
+    st_out: 'Out', st_low: 'Running out', st_dead: 'Not selling', st_ok: 'OK',
+    stockNote: 'Sold is sales in the period less returns. Days of cover is how long the stock lasts at this pace; running out means under {{days}} days or below the minimum. Turnover is sold in the period / current stock. Not selling means in stock with no sales in the period.',
     teamNote: 'Sales are shipped orders the employee is responsible for. Deals: new are created in the period; won and win rate are closed in the period. On time is the share of tasks done by their due date. New clients are companies and contacts the employee added.',
   },
   accounting: {
