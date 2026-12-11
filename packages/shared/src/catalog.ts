@@ -38,6 +38,10 @@ export const variantInputSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
+/** УКТ ЗЕД (goods, 4–10 digits) or ДКПП (services, e.g. 43.21) code for tax invoices. */
+export const uktzedSchema = z.string().trim().transform((v) => v.replace(/\s+/g, ''))
+  .refine((v) => v === '' || /^[0-9]{4,10}$|^[0-9]{2}\.[0-9]{2}(\.[0-9]{1,2}){0,2}$/.test(v), 'uktzed_invalid').transform((v) => v || null).nullable().optional();
+
 export const createProductSchema = z.object({
   kind: z.enum(PRODUCT_KINDS).default('goods'),
   name: z.string().trim().min(2).max(200),
@@ -46,6 +50,7 @@ export const createProductSchema = z.object({
   unitId: uuidSchema.optional(),                       // default: the first unit (шт)
   brand: optText(80),
   vatRate: z.number().min(0).max(100).nullable().default(null),
+  uktzed: uktzedSchema,
   currency: currencySchema.optional(),                 // of all prices; default: organization base currency
   tracking: z.enum(TRACKING).default('none'),
   shelfLifeDays: z.number().int().min(1).max(36_500).nullable().optional(),
@@ -55,7 +60,7 @@ export const createProductSchema = z.object({
 export const updateProductSchema = updateOf(
   z.object({
     name: z.string().trim().min(2).max(200), description: optText(5000), categoryId: uuidSchema.nullable().optional(), unitId: uuidSchema,
-    brand: optText(80), vatRate: z.number().min(0).max(100).nullable(), currency: currencySchema, tracking: z.enum(TRACKING),
+    brand: optText(80), vatRate: z.number().min(0).max(100).nullable(), uktzed: uktzedSchema, currency: currencySchema, tracking: z.enum(TRACKING),
     shelfLifeDays: z.number().int().min(1).max(36_500).nullable().optional(), isActive: z.boolean(), variants: z.array(variantInputSchema).min(1).max(100),
   }),
 ).refine(nonEmpty, 'empty_update');

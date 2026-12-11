@@ -122,15 +122,6 @@ export class PostingService implements OnModuleInit {
   }
 
   // ---------------------------------------------------------------- documents
-  /** The legal entity of an order: the one on its invoice, otherwise the organization's default. */
-  private async entityOfOrders(orderIds: string[]) {
-    const tx = this.db.tx;
-    const [def] = await tx.select({ id: legalEntities.id }).from(legalEntities).where(and(eq(legalEntities.isDefault, true), isNull(legalEntities.deletedAt)));
-    const inv = orderIds.length ? await tx.select({ orderId: invoices.orderId, le: invoices.legalEntityId }).from(invoices)
-      .where(and(inArray(invoices.orderId, orderIds), ne(invoices.status, 'void'))) : [];
-    return { def: def?.id ?? null, of: (orderId: string) => inv.find((i) => i.orderId === orderId && i.le)?.le ?? def?.id ?? null };
-  }
-
   /** Documents since the start date that belong to this legal entity and have no automatic entry yet. */
   async pendingDocs(legalEntityId: string, s: Settings, scope: Scope = {}): Promise<Doc[]> {
     const tx = this.db.tx;
@@ -147,7 +138,7 @@ export class PostingService implements OnModuleInit {
       .leftJoin(invoices, eq(invoices.id, payments.invoiceId)).leftJoin(returns, eq(returns.id, payments.returnId))
       .where(and(gte(payments.paidOn, s.startDate), scope.invoiceId ? eq(payments.invoiceId, scope.invoiceId) : undefined,
         scope.orderId ? eq(returns.orderId, scope.orderId) : undefined));
-    const { def, of: le } = await this.entityOfOrders([...sold.map((o) => o.id), ...rets.map((r) => r.orderId), ...pays.map((p) => p.retOrder).filter((x): x is string => !!x)]);
+    const { def, of: le } = await this.accounting.entityOfOrders([...sold.map((o) => o.id), ...rets.map((r) => r.orderId), ...pays.map((p) => p.retOrder).filter((x): x is string => !!x)]);
     const [doneSale, doneRet, donePay] = await Promise.all([done('sale', sold.map((o) => o.id)), done('return', rets.map((r) => r.id)), done('payment', pays.map((p) => p.p.id))]);
     const out: Doc[] = [
       ...sold.filter((o) => !doneSale.has(o.id) && le(o.id) === legalEntityId).map((o) => ({ type: 'sale' as const, id: o.id, legalEntityId, date: kyivDate(o.at!), label: `order ${o.number}` })),

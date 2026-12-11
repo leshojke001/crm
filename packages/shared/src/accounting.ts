@@ -69,3 +69,26 @@ export const postingSettingsSchema = z.object({
   startDate: isoDate,
   accounts: z.object(Object.fromEntries(POSTING_ACCOUNT_KEYS.map((k) => [k, accountCode])) as Record<(typeof POSTING_ACCOUNT_KEYS)[number], typeof accountCode>),
 });
+
+// ---------------------------------------------------------------- ПДВ
+export const vatSettingsSchema = z.object({ isEnabled: z.boolean(), startDate: isoDate });
+export const TAX_INVOICE_STATUSES = ['draft', 'registered', 'canceled'] as const;
+export const taxInvoiceQuerySchema = z.object({
+  legalEntityId: z.string().uuid(),
+  month: z.string().regex(/^\d{4}-\d{2}$/, 'month_invalid'),
+  status: z.enum(TAX_INVOICE_STATUSES).optional(),
+});
+export const registerTaxInvoiceSchema = z.object({
+  registrationNo: z.string().trim().min(1).max(40),
+  registeredOn: isoDate,
+});
+export const cancelTaxInvoiceSchema = z.object({ reason: z.string().trim().min(1).max(300) });
+/** Code of a buyer that is not a VAT payer on a tax invoice. */
+export const NON_PAYER_VAT_NUMBER = '100000000000';
+/** Last day to register a tax invoice in ЄРПН: events of the 1st–15th — end of the month, later — the 15th of the next month. */
+export function registrationDeadline(issueDate: string): string {
+  const [y, m, d] = issueDate.split('-').map(Number) as [number, number, number];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (d <= 15) return `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+  return m === 12 ? `${y + 1}-01-15` : `${y}-${pad(m + 1)}-15`;
+}

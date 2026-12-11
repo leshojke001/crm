@@ -317,6 +317,14 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | GET | `/accounting/entities/:id/postings` | 🏢 (`accounting.journal.read`) | Автопроводки: `{isEnabled, startDate, accounts: {receivable, revenueGoods, revenueServices, vat, cogs, inventory, bank, cash}, lastError, lastErrorAt, pending}` (коды счетов). |
 | PUT | `/accounting/entities/:id/postings` | 🏢 (`accounting.journal.manage`) | `{isEnabled, startDate, accounts}`; счёт должен существовать, быть рабочим и не групповым (`validation_failed` с `account_not_found` / `account_not_postable` / `account_inactive`). |
 | POST | `/accounting/entities/:id/postings/sync` | 🏢 (`accounting.journal.manage`) | Провести документы с даты начала, у которых ещё нет проводки: `{posted, failed[{label, error}]}` (`postings_disabled`). |
+| GET | `/accounting/entities/:id/vat` | 🏢 (`accounting.journal.read`) | ПДВ: `{vatPayer, isEnabled, startDate, lastError, lastErrorAt}`. |
+| PUT | `/accounting/entities/:id/vat` | 🏢 (`accounting.vat.manage`) | `{isEnabled, startDate}` (`not_vat_payer`). |
+| POST | `/accounting/entities/:id/vat/sync` | 🏢 (`accounting.vat.manage`) | Составить пропущенные ПН/РК с даты начала: `{created}` (`vat_disabled`). |
+| GET | `/accounting/tax-invoices?legalEntityId=&month=YYYY-MM&status=` | 🏢 (`accounting.journal.read`) | Реестр: `items[{kind: tax_invoice\|adjustment, number, issueDate, firstEvent, buyer, total, baseAmount, vatAmount, lines, deadline, overdue, status, registrationNo}]`, `summary{invoices, adjustments, liabilities, unregistered}`. |
+| GET | `/accounting/tax-invoices/due` | 🏢 (`accounting.journal.read`) | Незарегистрированные, срок которых истёк или наступит в ближайшие 3 дня. |
+| GET | `/accounting/tax-invoices/:id` | 🏢 (`accounting.journal.read`) | Документ + `seller`, `corrects`. |
+| POST | `/accounting/tax-invoices/:id/register` | 🏢 (`accounting.vat.manage`) | `{registrationNo, registeredOn}` (`tax_invoice_registered`, `registration_date_invalid`). |
+| POST | `/accounting/tax-invoices/:id/cancel` | 🏢 (`accounting.vat.manage`) | `{reason}` — только черновик (`tax_invoice_has_adjustments`). |
 
 ## Заказы и возвраты
 

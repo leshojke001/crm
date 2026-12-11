@@ -48,7 +48,7 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   const priceLists = usePriceLists();
   const credit = useSession().can('finance.credit.manage');
   const [v, setV] = useState({
-    name: item?.name ?? '', legalName: item?.legalName ?? '', taxId: item?.taxId ?? '', isCustomer: item?.isCustomer ?? true, isSupplier: item?.isSupplier ?? false,
+    name: item?.name ?? '', legalName: item?.legalName ?? '', taxId: item?.taxId ?? '', vatNumber: item?.vatNumber ?? '', isCustomer: item?.isCustomer ?? true, isSupplier: item?.isSupplier ?? false,
     industry: item?.industry ?? '', website: item?.website ?? '', email: item?.email ?? '', phone: item?.phone ?? '', address: item?.address ?? '',
     description: item?.description ?? '', currency: item?.currency ?? '', paymentTermsDays: String(item?.paymentTermsDays ?? 0),
     priceListId: item?.priceListId ?? '', defaultDiscountPct: item?.defaultDiscountPct ? String(item.defaultDiscountPct) : '',
@@ -63,7 +63,7 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const submit = (e: React.FormEvent) => void form.handle({
-    name: v.name, legalName: nn(v.legalName), taxId: nn(v.taxId), isCustomer: v.isCustomer, isSupplier: v.isSupplier, industry: nn(v.industry),
+    name: v.name, legalName: nn(v.legalName), taxId: nn(v.taxId), vatNumber: nn(v.vatNumber), isCustomer: v.isCustomer, isSupplier: v.isSupplier, industry: nn(v.industry),
     website: nn(v.website), email: nn(v.email), phone: nn(v.phone), address: nn(v.address), description: nn(v.description),
     currency: v.currency || null, paymentTermsDays: Number(v.paymentTermsDays) || 0,
     priceListId: v.priceListId || null, defaultDiscountPct: v.defaultDiscountPct.trim() || 0,
@@ -80,6 +80,8 @@ export function CompanyDialog({ item, onClose }: { item: Company | null; onClose
         <div className="sm:col-span-2"><Field label={t('clients.companyName')} error={f.name}>{(p) => <Input {...p} value={v.name} onChange={set('name')} autoFocus />}</Field></div>
         <Field label={t('clients.legalName')} optional={t('common.optional')}>{(p) => <Input {...p} value={v.legalName} onChange={set('legalName')} />}</Field>
         <Field label={t('clients.taxId')} hint={t('clients.taxIdHint')} error={f.taxId} optional={t('common.optional')}>{(p) => <Input {...p} value={v.taxId} onChange={set('taxId')} />}</Field>
+        <Field label={t('clients.vatNumber')} hint={t('clients.vatNumberHint')} error={f.vatNumber} optional={t('common.optional')}>{(p) => <Input {...p} inputMode="numeric" value={v.vatNumber} onChange={set('vatNumber')} />}</Field>
+        <div className="hidden sm:block" />
         <div className="flex gap-2 sm:col-span-2">
           <Checkbox label={t('clients.isCustomer')} checked={v.isCustomer} onChange={(e) => setV({ ...v, isCustomer: e.target.checked })} />
           <Checkbox label={t('clients.isSupplier')} checked={v.isSupplier} onChange={(e) => setV({ ...v, isSupplier: e.target.checked })} />

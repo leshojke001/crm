@@ -51,7 +51,7 @@ export function ProductDialog({ item, onClose }: { item: Product | null; onClose
   const canCost = item ? item.canSeeCost : !!me?.current?.permissions.includes('catalog.cost.read');
   const [v, setV] = useState({
     kind: item?.kind ?? 'goods', name: item?.name ?? '', categoryId: item?.category?.id ?? '', unitId: item?.unit?.id ?? '', brand: item?.brand ?? '',
-    vatRate: item ? (item.vatRate === null ? '' : String(item.vatRate)) : '', currency: item?.currency ?? me?.current?.organization.baseCurrency ?? 'UAH',
+    vatRate: item ? (item.vatRate === null ? '' : String(item.vatRate)) : '', uktzed: item?.uktzed ?? '', currency: item?.currency ?? me?.current?.organization.baseCurrency ?? 'UAH',
     tracking: (item?.tracking ?? 'none') as Tracking, shelfLifeDays: item?.shelfLifeDays ? String(item.shelfLifeDays) : '', description: item?.description ?? '', isActive: item?.isActive ?? true,
   });
   const [variants, setVariants] = useState<VariantDraft[]>(() => (item?.variants.length ? item.variants : [null]).map((x) => ({
@@ -72,7 +72,7 @@ export function ProductDialog({ item, onClose }: { item: Product | null; onClose
   const patch = (i: number, p: Partial<VariantDraft>) => setVariants(variants.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const submit = (e: React.FormEvent) => void form.handle({
     kind: v.kind, name: v.name, categoryId: v.categoryId || null, ...(unitId && { unitId }), brand: nn(v.brand), currency: v.currency,
-    vatRate: v.vatRate === '' ? null : Number(v.vatRate), tracking: v.kind === 'service' ? 'none' : v.tracking,
+    vatRate: v.vatRate === '' ? null : Number(v.vatRate), uktzed: nn(v.uktzed), tracking: v.kind === 'service' ? 'none' : v.tracking,
     shelfLifeDays: v.tracking === 'lot' && v.shelfLifeDays ? Number(v.shelfLifeDays) : null, description: nn(v.description), isActive: v.isActive,
     variants: variants.map((x) => ({
       ...(x.id && { id: x.id }), name: nn(x.name), sku: x.sku.trim() || undefined, barcode: nn(x.barcode), price: x.price.trim() || 0,
@@ -105,6 +105,7 @@ export function ProductDialog({ item, onClose }: { item: Product | null; onClose
           {(units.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.code} · {u.name}</option>)}</Select>}</Field>
         <Field label={t('catalog.vat')}>{(p) => <Select {...p} value={v.vatRate} onChange={set('vatRate')}>
           <option value="">{t('catalog.noVat')}</option>{VAT_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</Select>}</Field>
+        <Field label={t(v.kind === 'service' ? 'catalog.dkpp' : 'catalog.uktzed')} hint={t('catalog.uktzedHint')} error={f.uktzed} optional={t('common.optional')}>{(p) => <Input {...p} value={v.uktzed} onChange={set('uktzed')} className="font-mono" />}</Field>
         <Field label={t('catalog.currency')}>{(p) => <Select {...p} value={v.currency} onChange={set('currency')}>{SUPPORTED_CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>}</Field>
         <Field label={t('catalog.brand')} optional={t('common.optional')}>{(p) => <Input {...p} value={v.brand} onChange={set('brand')} />}</Field>
         {v.kind === 'goods' && (

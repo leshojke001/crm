@@ -13,12 +13,12 @@ import { useToast } from '@/components/ui/toast';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
 import { useSession } from '@/lib/session';
-import type { AccountCard, AccountingEntity, FiscalPeriod, JournalEntry, LedgerAccount, Page, PostingSettings, TrialBalance } from '@/lib/types';
+import type { AccountCard, AccountingEntity, FiscalPeriod, JournalEntry, LedgerAccount, Page, PostingSettings, TaxInvoice, TaxRegister, TrialBalance, VatSettings } from '@/lib/types';
 import { useForm } from '@/lib/use-form';
 import { Pager } from '../catalog/common';
 import { searchCompanies } from '../deals/common';
 
-type Tab = 'journal' | 'balance' | 'chart' | 'periods' | 'postings';
+type Tab = 'journal' | 'balance' | 'chart' | 'periods' | 'postings' | 'vat';
 const kyivToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
 const monthStart = () => `${kyivToday().slice(0, 7)}-01`;
 
@@ -67,9 +67,9 @@ export function AccountingPage() {
         <>
           <Tabs<Tab> value={tab} onChange={setTab} tabs={[
             { id: 'journal', label: t('accounting.journal') }, { id: 'balance', label: t('accounting.trialBalance') },
-            { id: 'chart', label: t('accounting.chart') }, { id: 'periods', label: t('accounting.periods') }, { id: 'postings', label: t('accounting.postings') },
+            { id: 'chart', label: t('accounting.chart') }, { id: 'periods', label: t('accounting.periods') }, { id: 'postings', label: t('accounting.postings') }, { id: 'vat', label: t('accounting.vat') },
           ]} />
-          {tab === 'journal' ? <Journal le={le} /> : tab === 'balance' ? <BalanceTab le={le} /> : tab === 'chart' ? <Chart le={le} /> : tab === 'periods' ? <Periods le={le} /> : <Postings le={le} />}
+          {tab === 'journal' ? <Journal le={le} /> : tab === 'balance' ? <BalanceTab le={le} /> : tab === 'chart' ? <Chart le={le} /> : tab === 'periods' ? <Periods le={le} /> : tab === 'postings' ? <Postings le={le} /> : <Vat le={le} />}
         </>
       )}
     </>
@@ -472,5 +472,172 @@ function Postings({ le }: { le: AccountingEntity }) {
         {editable && <Button type="submit" loading={save.isPending} disabled={!draft}>{t('common.save')}</Button>}
       </form>
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------- ПДВ
+function Vat({ le }: { le: AccountingEntity }) {
+  const { t, i18n } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const amount = useAmount();
+  const [month, setMonth] = useState(kyivToday().slice(0, 7));
+  const [open, setOpen] = useState<string | null>(null);
+  const settings = useQuery({ queryKey: ['vat-settings', le.id], queryFn: () => api.get<VatSettings>(`/accounting/entities/${le.id}/vat`) });
+  const reg = useQuery({
+    queryKey: ['tax-invoices', le.id, month], placeholderData: keepPreviousData, enabled: /^\d{4}-\d{2}$/.test(month),
+    queryFn: () => api.get<TaxRegister>(`/accounting/tax-invoices?legalEntityId=${le.id}&month=${month}`),
+  });
+  const [pending, setPending] = useState<{ isEnabled: boolean; startDate: string } | null>(null); // shown while saving
+  const due = useQuery({ queryKey: ['tax-invoices-due'], queryFn: () => api.get<TaxInvoice[]>('/accounting/tax-invoices/due') });
+  const manage = can('accounting.vat.manage');
+  const save = useMutation({
+    mutationFn: (v: { isEnabled: boolean; startDate: string }) => api.put<VatSettings>(`/accounting/entities/${le.id}/vat`, v),
+    onSuccess: (data) => { qc.setQueryData(['vat-settings', le.id], data); toast(t('accounting.vatSaved')); },
+    onError: (e) => toast(errorMessage(t, e)),
+    onSettled: () => setPending(null),
+  });
+  const sync = useMutation({
+    mutationFn: () => api.post<{ created: number }>(`/accounting/entities/${le.id}/vat/sync`, {}),
+    onSuccess: async (r) => { toast(t('accounting.vatSynced', { count: r.created })); await qc.invalidateQueries({ queryKey: ['tax-invoices', le.id] }); await qc.invalidateQueries({ queryKey: ['vat-settings', le.id] }); },
+    onError: (e) => toast(errorMessage(t, e)),
+  });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  const d = (v: string) => date.format(new Date(`${v}T12:00:00`));
+  if (settings.isPending) return <Spinner />;
+  if (settings.isError) return <Alert tone="error">{errorMessage(t, settings.error)}</Alert>;
+  const s = { ...settings.data, ...pending };
+  const change = (v: { isEnabled: boolean; startDate: string }) => { setPending(v); save.mutate(v); };
+  if (!s.vatPayer) return <Card className="max-w-2xl p-6 text-sm text-slate-600">{t('accounting.vatNotPayer')}</Card>;
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  const errorText = (e: string) => { const [label, code] = e.split(': '); return code ? `${label}: ${t(`errors.${code}`, { defaultValue: code })}` : e; };
+  const tone = (x: TaxInvoice) => (x.status === 'registered' ? 'green' : x.status === 'canceled' ? 'gray' : x.overdue ? 'red' : 'amber') as 'green' | 'gray' | 'red' | 'amber';
+  return (
+    <div className="space-y-4">
+      <Card className="p-4 sm:p-6">
+        <p className="text-sm text-slate-600">{t('accounting.vatHint')}</p>
+        {s.lastError && s.lastErrorAt && <Alert tone="error" className="mt-3">{t('accounting.lastError', { date: when.format(new Date(s.lastErrorAt)), error: errorText(s.lastError) })}</Alert>}
+        <div className="mt-4 flex flex-wrap items-end gap-4">
+          <Checkbox label={t('accounting.vatOn')} checked={s.isEnabled} disabled={!manage || save.isPending} onChange={(e) => change({ isEnabled: e.target.checked, startDate: s.startDate })} />
+          <label className="text-sm text-slate-600">{t('accounting.vatFrom')}{' '}
+            <Input type="date" className="w-auto" value={s.startDate} disabled={!manage || save.isPending} onChange={(e) => e.target.value && change({ isEnabled: s.isEnabled, startDate: e.target.value })} />
+          </label>
+          {manage && s.isEnabled && <Button variant="secondary" size="sm" loading={sync.isPending} onClick={() => sync.mutate()}><Play className="h-4 w-4" />{t('accounting.vatSync')}</Button>}
+        </div>
+      </Card>
+      {!!due.data?.length && (
+        <Alert tone="error"><span className="font-medium">{t('accounting.dueTitle')}</span>{' '}{t('accounting.dueText', { count: due.data.length, date: d(due.data[0]!.deadline) })}</Alert>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <label className="text-sm text-slate-600">{t('accounting.month')} <Input type="month" className="w-auto" value={month} onChange={(e) => setMonth(e.target.value)} /></label>
+        {reg.data && (
+          <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-slate-600">
+            <span>{t('accounting.sumInvoices', { count: reg.data.summary.invoices.count })} · {t('accounting.vatAmount')} {amount(reg.data.summary.invoices.vat) || '0'}</span>
+            <span>{t('accounting.sumAdjustments', { count: reg.data.summary.adjustments.count })} · {amount(reg.data.summary.adjustments.vat) || '0'}</span>
+            <span className="font-medium text-slate-900">{t('accounting.liabilities')}: {amount(reg.data.summary.liabilities) || '0'}</span>
+            {reg.data.summary.unregistered > 0 && <span className="text-amber-700">{t('accounting.unregistered', { count: reg.data.summary.unregistered })}</span>}
+          </div>
+        )}
+      </div>
+      <Card className="overflow-x-auto">
+        {reg.isPending ? <Spinner /> : reg.isError ? <Alert tone="error" className="m-4">{errorMessage(t, reg.error)}</Alert> : !reg.data.items.length ? <EmptyState>{t('accounting.emptyVat')}</EmptyState> : (
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-100 text-xs uppercase text-slate-500">
+              <tr><th className="px-4 py-3">№</th><th className="px-4 py-3">{t('accounting.date')}</th><th className="px-4 py-3">{t('accounting.buyer')}</th>
+                <th className="px-4 py-3 text-right">{t('accounting.base')}</th><th className="px-4 py-3 text-right">{t('accounting.vatAmount')}</th><th className="px-4 py-3">{t('accounting.deadline')}</th><th className="px-4 py-3" /></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {reg.data.items.map((x) => (
+                <tr key={x.id} className={`cursor-pointer hover:bg-slate-50 ${x.status === 'canceled' ? 'text-slate-400 line-through' : ''}`} onClick={() => setOpen(x.id)}>
+                  <td className="whitespace-nowrap px-4 py-3"><span className="text-xs text-slate-500">{t(`accounting.ti_${x.kind}`)}</span> <span className="tabular-nums">{x.number}</span></td>
+                  <td className="whitespace-nowrap px-4 py-3">{d(x.issueDate)} <span className="text-xs text-slate-500">{t(`accounting.event_${x.firstEvent}`)}</span></td>
+                  <td className="px-4 py-3">{x.buyer.name}{x.order && <span className="text-xs text-slate-500"> · {t('orders.orderTitle', { n: x.order.number })}</span>}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{amount(x.baseAmount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{amount(x.vatAmount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{x.status === 'draft' ? d(x.deadline) : x.registeredOn ? d(x.registeredOn) : ''}</td>
+                  <td className="whitespace-nowrap px-4 py-3"><Badge tone={tone(x)}>{x.overdue ? t('accounting.overdue') : t(`accounting.ti_${x.status}`)}</Badge></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      {open && <TaxInvoiceDialog id={open} onClose={() => setOpen(null)} onChange={() => qc.invalidateQueries({ queryKey: ['tax-invoices', le.id] })} />}
+    </div>
+  );
+}
+
+function TaxInvoiceDialog({ id, onClose, onChange }: { id: string; onClose: () => void; onChange: () => void }) {
+  const { t, i18n } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const amount = useAmount();
+  const q = useQuery({ queryKey: ['tax-invoice', id], queryFn: () => api.get<TaxInvoice>(`/accounting/tax-invoices/${id}`) });
+  const [mode, setMode] = useState<'view' | 'register' | 'cancel'>('view');
+  const [v, setV] = useState({ registrationNo: '', registeredOn: kyivToday(), reason: '' });
+  const act = useMutation({
+    mutationFn: () => (mode === 'register'
+      ? api.post<TaxInvoice>(`/accounting/tax-invoices/${id}/register`, { registrationNo: v.registrationNo, registeredOn: v.registeredOn })
+      : api.post<TaxInvoice>(`/accounting/tax-invoices/${id}/cancel`, { reason: v.reason })),
+    onSuccess: (data) => { qc.setQueryData(['tax-invoice', id], data); toast(t(mode === 'register' ? 'accounting.tiRegistered' : 'accounting.tiCanceled')); setMode('view'); onChange(); void qc.invalidateQueries({ queryKey: ['tax-invoices-due'] }); },
+  });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  const d = (x: string) => date.format(new Date(`${x}T12:00:00`));
+  const x = q.data;
+  const title = x ? t(`accounting.tiTitle_${x.kind}`, { number: x.number, date: d(x.issueDate) }) : t('app.loading');
+  const footer = !x ? undefined : mode !== 'view' ? (
+    <><Button variant="ghost" onClick={() => setMode('view')}>{t('common.cancel')}</Button>
+      <Button type="submit" form="ti-form" variant={mode === 'cancel' ? 'danger' : 'primary'} loading={act.isPending}>{mode === 'register' ? t('accounting.registerTi') : t('accounting.cancelTi')}</Button></>
+  ) : (
+    <><Button variant="ghost" onClick={onClose}>{t('common.close')}</Button>
+      {x.status === 'draft' && can('accounting.vat.manage') && <>
+        <Button variant="ghost" onClick={() => setMode('cancel')}>{t('accounting.cancelTi')}</Button>
+        <Button onClick={() => setMode('register')}>{t('accounting.registerTi')}</Button></>}</>
+  );
+  return (
+    <Dialog open wide onOpenChange={(o) => !o && onClose()} title={title} footer={footer}>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : mode !== 'view' ? (
+        <form id="ti-form" noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); act.mutate(); }}>
+          {act.isError && <Alert tone="error">{errorMessage(t, act.error)}</Alert>}
+          {mode === 'register' ? <>
+            <Field label={t('accounting.registrationNo')}>{(p) => <Input {...p} value={v.registrationNo} maxLength={40} onChange={(e) => setV({ ...v, registrationNo: e.target.value })} autoFocus className="font-mono" />}</Field>
+            <Field label={t('accounting.registeredOn')}>{(p) => <Input {...p} type="date" className="w-auto" value={v.registeredOn} onChange={(e) => setV({ ...v, registeredOn: e.target.value })} />}</Field>
+          </> : <Field label={t('accounting.cancelReason')}>{(p) => <Input {...p} value={v.reason} maxLength={300} onChange={(e) => setV({ ...v, reason: e.target.value })} autoFocus />}</Field>}
+        </form>
+      ) : (
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={x!.status === 'registered' ? 'green' : x!.status === 'canceled' ? 'gray' : x!.overdue ? 'red' : 'amber'}>{t(`accounting.ti_${x!.status}`)}</Badge>
+            {x!.status === 'registered' && <span className="text-slate-600">{t('accounting.registeredAs', { number: x!.registrationNo, date: d(x!.registeredOn!) })}</span>}
+            {x!.status === 'draft' && <span className={x!.overdue ? 'text-red-600' : 'text-slate-600'}>{t('accounting.deadline')} {d(x!.deadline)}</span>}
+            {x!.status === 'canceled' && x!.cancelReason && <span className="text-slate-600">{x!.cancelReason}</span>}
+          </div>
+          {x!.corrects && <p className="text-slate-600">{t('accounting.corrects', { number: x!.corrects.number, date: d(x!.corrects.issueDate) })}</p>}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div><div className="text-xs text-slate-500">{t('accounting.seller')}</div>{x!.seller?.name}<div className="font-mono text-xs text-slate-500">{t('accounting.vatNo')} {x!.seller?.vatNumber}</div></div>
+            <div><div className="text-xs text-slate-500">{t('accounting.buyer')}</div>{x!.buyer.nonPayer ? t('accounting.nonPayer') : x!.buyer.name}<div className="font-mono text-xs text-slate-500">{t('accounting.vatNo')} {x!.buyer.vatNumber}</div></div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="text-xs text-slate-500"><tr><th className="py-2 pr-3">{t('accounting.lineName')}</th><th className="py-2 pr-3">{t('catalog.uktzed')}</th>
+                <th className="py-2 pr-3 text-right">{t('accounting.qty')}</th><th className="py-2 pr-3 text-right">{t('accounting.price')}</th><th className="py-2 pr-3 text-right">{t('accounting.base')}</th>
+                <th className="py-2 pr-3 text-right">{t('accounting.rate')}</th><th className="py-2 text-right">{t('accounting.vatAmount')}</th></tr></thead>
+              <tbody className="divide-y divide-slate-50">
+                {x!.lines.map((l, i) => (
+                  <tr key={i}><td className="py-2 pr-3">{l.name}</td><td className="py-2 pr-3 font-mono text-xs">{l.uktzed ?? ''}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{l.qty} {l.unit}</td><td className="py-2 pr-3 text-right tabular-nums">{amount(l.price)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{amount(l.base)}</td><td className="py-2 pr-3 text-right">{l.vatRate === null ? t('catalog.noVat') : `${l.vatRate}%`}</td>
+                    <td className="py-2 text-right tabular-nums">{amount(l.vat)}</td></tr>
+                ))}
+              </tbody>
+              <tfoot className="font-medium"><tr><td className="py-2" colSpan={4}>{t('accounting.total')}</td><td className="py-2 pr-3 text-right tabular-nums">{amount(x!.baseAmount)}</td><td />
+                <td className="py-2 text-right tabular-nums">{amount(x!.vatAmount)}</td></tr></tfoot>
+            </table>
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }

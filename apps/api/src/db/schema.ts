@@ -261,6 +261,7 @@ export const companies = app.table('companies', {
   name: text('name').notNull(),
   legalName: text('legal_name'),
   taxId: text('tax_id'),
+  vatNumber: text('vat_number'),
   isCustomer: boolean('is_customer').notNull().default(true),
   isSupplier: boolean('is_supplier').notNull().default(false),
   industry: text('industry'),
@@ -497,6 +498,7 @@ export const products = app.table('products', {
   unitId: uuid('unit_id').notNull(),
   brand: text('brand'),
   vatRate: numeric('vat_rate', { precision: 5, scale: 2, mode: 'number' }),
+  uktzed: text('uktzed'),
   tracking: text('tracking').$type<'none' | 'lot' | 'serial'>().notNull().default('none'),
   shelfLifeDays: integer('shelf_life_days'),
   isActive: boolean('is_active').notNull().default(true),
@@ -1140,3 +1142,47 @@ export const postingSettings = app.table('posting_settings', {
   lastErrorAt: ts('last_error_at'),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.tenantId, t.legalEntityId] })]);
+
+// ---------------------------------------------------------------- ПДВ (0019)
+export const vatSettings = app.table('vat_settings', {
+  tenantId: uuid('tenant_id').notNull(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  isEnabled: boolean('is_enabled').notNull().default(false),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  lastError: text('last_error'),
+  lastErrorAt: ts('last_error_at'),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.legalEntityId] })]);
+
+export interface TaxInvoiceLine { name: string; uktzed: string | null; unit: string; qty: number; price: number; base: number; vatRate: number | null; vat: number }
+export const taxInvoices = app.table('tax_invoices', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  kind: text('kind').$type<'tax_invoice' | 'adjustment'>().notNull(),
+  number: integer('number').notNull(),
+  issueDate: date('issue_date', { mode: 'string' }).notNull(),
+  firstEvent: text('first_event').$type<'shipment' | 'payment' | 'return'>().notNull(),
+  companyId: uuid('company_id'),
+  buyerName: text('buyer_name').notNull(),
+  buyerVatNumber: text('buyer_vat_number').notNull(),
+  nonPayer: boolean('non_payer').notNull().default(false),
+  orderId: uuid('order_id'),
+  invoiceId: uuid('invoice_id'),
+  paymentId: uuid('payment_id'),
+  returnId: uuid('return_id'),
+  correctsId: uuid('corrects_id'),
+  total: qty('total').notNull(),
+  baseAmount: qty('base_amount').notNull(),
+  vatAmount: qty('vat_amount').notNull(),
+  currency: char('currency', { length: 3 }).notNull(),
+  lines: jsonb('lines').$type<TaxInvoiceLine[]>().notNull(),
+  deadline: date('deadline', { mode: 'string' }).notNull(),
+  status: text('status').$type<'draft' | 'registered' | 'canceled'>().notNull().default('draft'),
+  registrationNo: text('registration_no'),
+  registeredOn: date('registered_on', { mode: 'string' }),
+  cancelReason: text('cancel_reason'),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);

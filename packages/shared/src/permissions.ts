@@ -55,6 +55,7 @@ export const PERMISSIONS = {
   'accounting.journal.read': { module: 'accounting' },
   'accounting.journal.manage': { module: 'accounting' },
   'accounting.period.manage': { module: 'accounting' },
+  'accounting.vat.manage': { module: 'accounting' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;

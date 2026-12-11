@@ -2,12 +2,13 @@ import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/c
 import type { z } from 'zod';
 import { z as zod } from 'zod';
 import {
-  accountCardQuerySchema, createAccountSchema, createJournalEntrySchema, journalQuerySchema, periodSchema, postingSettingsSchema, trialBalanceQuerySchema, updateAccountSchema, uuidSchema,
+  accountCardQuerySchema, createAccountSchema, createJournalEntrySchema, journalQuerySchema, periodSchema, postingSettingsSchema, cancelTaxInvoiceSchema, registerTaxInvoiceSchema, taxInvoiceQuerySchema, vatSettingsSchema, trialBalanceQuerySchema, updateAccountSchema, uuidSchema,
 } from '@crm/shared';
 import { RequirePermissions } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AccountingService } from './accounting.service';
 import { PostingService } from './posting.service';
+import { VatService } from './vat.service';
 
 const Id = new ZodPipe(uuidSchema);
 const reverseSchema = zod.object({ date: zod.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date_invalid').optional() });
@@ -16,7 +17,7 @@ type O<T extends z.ZodType> = z.output<T>;
 /** Chart of accounts, journal, periods and reports of a legal entity. */
 @Controller('accounting')
 export class AccountingController {
-  constructor(private readonly accounting: AccountingService, private readonly postings: PostingService) {}
+  constructor(private readonly accounting: AccountingService, private readonly postings: PostingService, private readonly vat: VatService) {}
 
   @Get('entities') @RequirePermissions('accounting.journal.read')
   entities() { return this.accounting.entities(); }
@@ -65,4 +66,28 @@ export class AccountingController {
 
   @Post('entities/:id/postings/sync') @RequirePermissions('accounting.journal.manage')
   syncPostings(@Param('id', Id) id: string) { return this.postings.sync(id); }
+
+  @Get('entities/:id/vat') @RequirePermissions('accounting.journal.read')
+  vatSettings(@Param('id', Id) id: string) { return this.vat.settings(id); }
+
+  @Put('entities/:id/vat') @RequirePermissions('accounting.vat.manage')
+  saveVat(@Param('id', Id) id: string, @Body(new ZodPipe(vatSettingsSchema)) body: O<typeof vatSettingsSchema>) { return this.vat.saveSettings(id, body); }
+
+  @Post('entities/:id/vat/sync') @RequirePermissions('accounting.vat.manage')
+  syncVat(@Param('id', Id) id: string) { return this.vat.sync(id); }
+
+  @Get('tax-invoices') @RequirePermissions('accounting.journal.read')
+  taxInvoices(@Query(new ZodPipe(taxInvoiceQuerySchema)) q: O<typeof taxInvoiceQuerySchema>) { return this.vat.list(q); }
+
+  @Get('tax-invoices/due') @RequirePermissions('accounting.journal.read')
+  taxInvoicesDue() { return this.vat.due(); }
+
+  @Get('tax-invoices/:id') @RequirePermissions('accounting.journal.read')
+  taxInvoice(@Param('id', Id) id: string) { return this.vat.get(id); }
+
+  @Post('tax-invoices/:id/register') @RequirePermissions('accounting.vat.manage')
+  registerTaxInvoice(@Param('id', Id) id: string, @Body(new ZodPipe(registerTaxInvoiceSchema)) body: O<typeof registerTaxInvoiceSchema>) { return this.vat.register(id, body); }
+
+  @Post('tax-invoices/:id/cancel') @RequirePermissions('accounting.vat.manage')
+  cancelTaxInvoice(@Param('id', Id) id: string, @Body(new ZodPipe(cancelTaxInvoiceSchema)) body: O<typeof cancelTaxInvoiceSchema>) { return this.vat.cancel(id, body); }
 }
