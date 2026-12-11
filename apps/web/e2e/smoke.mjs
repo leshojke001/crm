@@ -558,12 +558,45 @@ await e.waitForSelector('text=Вітаємо, Марія');
   await p.getByTestId('automation-rule').getByText(/Спрацювань: 1/).waitFor();
   await shot(p, '23-automation');
 
+  // 6q. accounting: chart of accounts for the legal entity, a manual entry, trial balance, reversal, closed month
+  await p.getByRole('link', { name: 'Бухоблік' }).first().click();
+  await p.getByRole('button', { name: 'Увімкнути облік' }).click();
+  await p.getByRole('button', { name: 'Нова операція' }).click();
+  d = p.getByRole('dialog');
+  await d.getByLabel('Зміст операції').fill('Внесок до статутного капіталу');
+  await d.getByLabel('Рахунок 1').selectOption({ label: '311 Поточні рахунки в національній валюті' });
+  await d.getByLabel('Дт 1').fill('50000');
+  await d.getByLabel('Рахунок 2').selectOption({ label: '40 Зареєстрований (пайовий) капітал' });
+  await d.getByLabel('Кт 2').fill('40000');
+  await d.getByRole('button', { name: 'Провести' }).click();
+  await d.getByText('Сума по дебету має дорівнювати сумі по кредиту.').first().waitFor();
+  await d.getByLabel('Кт 2').fill('50000');
+  await d.getByRole('button', { name: 'Провести' }).click();
+  await p.waitForSelector('text=Операцію № 1 проведено');
+  await p.getByRole('tab', { name: 'Оборотно-сальдова відомість' }).click();
+  await p.getByRole('button', { name: /^311 / }).click();
+  d = p.getByRole('dialog');
+  await d.getByText('Внесок до статутного капіталу').waitFor();
+  await shot(p, '25-account-card');
+  await d.getByRole('button', { name: 'Закрити' }).last().click();
+  await shot(p, '24-trial-balance');
+  await p.getByRole('tab', { name: 'Журнал проводок' }).click();
+  await p.getByRole('button', { name: 'Сторнувати' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Сторнувати' }).click();
+  await p.waitForSelector('text=Створено сторно № 2');
+  await p.getByRole('tab', { name: 'Періоди' }).click();
+  await p.getByRole('button', { name: 'Закрити місяць' }).first().click();
+  await p.getByText('Закритий', { exact: true }).first().waitFor();
+  await p.getByRole('button', { name: 'Відкрити знову' }).first().click();
+  await p.getByText('Відкритий', { exact: true }).first().waitFor();
+
+  // 7. settings, language, audit log
   await p.getByRole('link', { name: 'Організація' }).first().click();
   await p.getByLabel('Базова валюта').selectOption('EUR');
   await p.getByRole('button', { name: 'Зберегти' }).click();
   await p.waitForSelector('text=Зміни збережено');
   await p.getByRole('link', { name: 'Журнал дій' }).first().click();
-  await p.waitForSelector('text=Змінив(ла) дані співробітника');
+  await p.waitForSelector('text=Відкрив(ла) місяць');
   await shot(p, '04-audit');
   await p.getByLabel('Мова').first().selectOption('en');
   await p.waitForSelector('h1:has-text("Activity log")');

@@ -1,0 +1,410 @@
+import { useMemo, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { BookOpen, Lock, LockOpen, Plus, Trash2, Undo2 } from 'lucide-react';
+import { createJournalEntrySchema } from '@crm/shared';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+import { Field, Input, Select } from '@/components/ui/form';
+import { Alert, Badge, Card, EmptyState, PageHeader, Spinner } from '@/components/ui/misc';
+import { RecordPicker, type PickerItem } from '@/components/ui/picker';
+import { Tabs } from '@/components/ui/tabs';
+import { useToast } from '@/components/ui/toast';
+import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/errors';
+import { useSession } from '@/lib/session';
+import type { AccountCard, AccountingEntity, FiscalPeriod, JournalEntry, LedgerAccount, Page, TrialBalance } from '@/lib/types';
+import { useForm } from '@/lib/use-form';
+import { Pager } from '../catalog/common';
+import { searchCompanies } from '../deals/common';
+
+type Tab = 'journal' | 'balance' | 'chart' | 'periods';
+const kyivToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+const monthStart = () => `${kyivToday().slice(0, 7)}-01`;
+
+function useAmount() {
+  const { i18n } = useTranslation();
+  const f = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (v: number) => (v ? f.format(v) : '');
+}
+
+/** Double-entry accounting of the organization's legal entities. */
+export function AccountingPage() {
+  const { t } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const entities = useQuery({ queryKey: ['accounting-entities'], queryFn: () => api.get<AccountingEntity[]>('/accounting/entities') });
+  const [picked, setPicked] = useState<string>('');
+  const [tab, setTab] = useState<Tab>('journal');
+  const enable = useMutation({
+    mutationFn: (id: string) => api.post(`/accounting/entities/${id}/enable`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['accounting-entities'] }),
+  });
+  if (entities.isPending) return <Spinner />;
+  if (entities.isError) return <Alert tone="error">{errorMessage(t, entities.error)}</Alert>;
+  const le = entities.data.find((e) => e.id === picked) ?? entities.data[0];
+  return (
+    <>
+      <PageHeader title={t('accounting.title')} subtitle={t('accounting.subtitle')} actions={entities.data.length > 1 && (
+        <Select className="w-auto" value={le?.id ?? ''} onChange={(e) => setPicked(e.target.value)} aria-label={t('accounting.legalEntity')}>
+          {entities.data.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </Select>
+      )} />
+      {!le ? <EmptyState>{t('accounting.noEntities')}</EmptyState> : !le.enabled ? (
+        <Card className="max-w-2xl p-6">
+          <div className="flex items-start gap-3">
+            <BookOpen className="mt-0.5 h-6 w-6 shrink-0 text-brand-600" />
+            <div>
+              <h2 className="font-semibold text-slate-900">{t('accounting.enableTitle', { name: le.name })}</h2>
+              <p className="mt-1 text-sm text-slate-600">{t('accounting.enableText')}</p>
+              {enable.isError && <Alert tone="error" className="mt-3">{errorMessage(t, enable.error)}</Alert>}
+              {can('accounting.journal.manage') ? <Button className="mt-4" loading={enable.isPending} onClick={() => enable.mutate(le.id)}>{t('accounting.enable')}</Button>
+                : <p className="mt-3 text-sm text-slate-500">{t('accounting.enableAsk')}</p>}
+            </div>
+          </div>
+        </Card>
+      ) : (
+        <>
+          <Tabs<Tab> value={tab} onChange={setTab} tabs={[
+            { id: 'journal', label: t('accounting.journal') }, { id: 'balance', label: t('accounting.trialBalance') },
+            { id: 'chart', label: t('accounting.chart') }, { id: 'periods', label: t('accounting.periods') },
+          ]} />
+          {tab === 'journal' ? <Journal le={le} /> : tab === 'balance' ? <BalanceTab le={le} /> : tab === 'chart' ? <Chart le={le} /> : <Periods le={le} />}
+        </>
+      )}
+    </>
+  );
+}
+
+const useChart = (le: string) => useQuery({ queryKey: ['accounts', le], queryFn: () => api.get<LedgerAccount[]>(`/accounting/entities/${le}/accounts`) });
+
+function PeriodPicker({ from, to, onChange }: { from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="text-sm text-slate-600">{t('accounting.from')} <Input type="date" className="w-auto" value={from} onChange={(e) => onChange(e.target.value, to)} /></label>
+      <label className="text-sm text-slate-600">{t('accounting.to')} <Input type="date" className="w-auto" value={to} onChange={(e) => onChange(from, e.target.value)} /></label>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- journal
+function Journal({ le }: { le: AccountingEntity }) {
+  const { t, i18n } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const amount = useAmount();
+  const [page, setPage] = useState(1);
+  const [creating, setCreating] = useState(false);
+  const [reversing, setReversing] = useState<JournalEntry | null>(null);
+  const q = useQuery({
+    queryKey: ['journal', le.id, page], placeholderData: keepPreviousData,
+    queryFn: () => api.get<Page<JournalEntry>>(`/accounting/journal?legalEntityId=${le.id}&page=${page}&limit=25`),
+  });
+  const reverse = useMutation({
+    mutationFn: (e: JournalEntry) => api.post<JournalEntry>(`/accounting/journal/${e.id}/reverse`, {}),
+    onSuccess: async (r) => { setReversing(null); toast(t('accounting.reversed', { number: r.number })); await qc.invalidateQueries({ queryKey: ['journal', le.id] }); },
+  });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  return (
+    <>
+      {can('accounting.journal.manage') && <div className="mb-4 flex justify-end"><Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" />{t('accounting.newEntry')}</Button></div>}
+      <Card>
+        {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error" className="m-4">{errorMessage(t, q.error)}</Alert> : !q.data.items.length ? <EmptyState>{t('accounting.emptyJournal')}</EmptyState> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">№</th><th className="px-4 py-2.5 font-medium">{t('accounting.date')}</th>
+                  <th className="px-4 py-2.5 font-medium">{t('accounting.description')}</th><th className="px-4 py-2.5 font-medium">{t('accounting.dt')}</th>
+                  <th className="px-4 py-2.5 font-medium">{t('accounting.ct')}</th><th className="px-4 py-2.5 text-right font-medium">{t('accounting.amount')}</th><th className="px-4 py-2.5" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {q.data.items.map((e) => (
+                  <tr key={e.id} className={`align-top ${e.status === 'reversed' ? 'text-slate-400' : ''}`}>
+                    <td className="px-4 py-3 tabular-nums">{e.number}</td>
+                    <td className="whitespace-nowrap px-4 py-3">{date.format(new Date(e.date))}</td>
+                    <td className="px-4 py-3">
+                      <div className={e.status === 'reversed' ? 'line-through' : 'text-slate-900'}>{e.description}</div>
+                      <div className="text-xs text-slate-500">{e.sourceType !== 'manual' && `${t(`accounting.source_${e.sourceType}`)} · `}{e.createdBy}
+                        {e.reversedBy && ` · ${t('accounting.reversedBy', { number: e.reversedBy.number })}`}</div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs">{e.lines.filter((l) => l.debit).map((l) => <div key={l.id} title={l.account.name}>{l.account.code}{l.company && <span className="font-sans text-slate-500"> · {l.company.name}</span>}</div>)}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{e.lines.filter((l) => l.credit).map((l) => <div key={l.id} title={l.account.name}>{l.account.code}{l.company && <span className="font-sans text-slate-500"> · {l.company.name}</span>}</div>)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                      {e.lines.length === 2 ? amount(e.total) : e.lines.filter((l) => l.debit).map((l) => <div key={l.id}>{amount(l.debit)}</div>)}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {can('accounting.journal.manage') && e.status === 'posted' && !e.reversalOfId && (
+                        <Button variant="ghost" size="sm" onClick={() => setReversing(e)}><Undo2 className="h-4 w-4" />{t('accounting.reverse')}</Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager page={page} total={q.data.total} limit={25} onPage={setPage} />
+          </div>
+        )}
+      </Card>
+      {creating && <EntryDialog le={le} onClose={() => setCreating(false)} />}
+      <ConfirmDialog open={!!reversing} onOpenChange={(o) => !o && setReversing(null)} title={t('accounting.reverseConfirm', { number: reversing?.number })} confirmLabel={t('accounting.reverse')}
+        onConfirm={() => reversing && reverse.mutate(reversing)} loading={reverse.isPending} error={reverse.error ? errorMessage(t, reverse.error) : undefined} />
+    </>
+  );
+}
+
+interface LineDraft { key: number; accountId: string; debit: string; credit: string; company: PickerItem | null }
+let lineKey = 0;
+const emptyLine = (): LineDraft => ({ key: ++lineKey, accountId: '', debit: '', credit: '', company: null });
+const num = (s: string) => Number(s.replace(',', '.').replace(/\s/g, '')) || 0;
+
+function EntryDialog({ le, onClose }: { le: AccountingEntity; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const amount = useAmount();
+  const chart = useChart(le.id);
+  const postable = (chart.data ?? []).filter((a) => a.isPostable && a.isActive);
+  const [v, setV] = useState({ date: kyivToday(), description: '' });
+  const [lines, setLines] = useState<LineDraft[]>([emptyLine(), emptyLine()]);
+  const dt = lines.reduce((s, l) => s + num(l.debit), 0);
+  const ct = lines.reduce((s, l) => s + num(l.credit), 0);
+  const form = useForm(createJournalEntrySchema, async (d) => {
+    const r = await api.post<JournalEntry>('/accounting/journal', d);
+    toast(t('accounting.posted', { number: r.number }));
+    await qc.invalidateQueries({ queryKey: ['journal', le.id] });
+    onClose();
+  });
+  const setLine = (key: number, patch: Partial<LineDraft>) => setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  return (
+    <Dialog open wide onOpenChange={(o) => !o && onClose()} title={t('accounting.newEntry')}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" form="entry-form" loading={form.pending}>{t('accounting.post')}</Button></>}>
+      <form id="entry-form" noValidate className="space-y-4" onSubmit={(e) => void form.handle({
+        legalEntityId: le.id, date: v.date, description: v.description,
+        lines: lines.filter((l) => l.accountId || num(l.debit) || num(l.credit)).map((l) => ({ accountId: l.accountId, debit: num(l.debit), credit: num(l.credit), companyId: l.company?.id ?? null })),
+      }, e)}>
+        {form.error && <Alert tone="error">{form.error}</Alert>}
+        <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+          <Field label={t('accounting.date')} error={form.fields.date}>{(p) => <Input {...p} type="date" value={v.date} onChange={(e) => setV({ ...v, date: e.target.value })} />}</Field>
+          <Field label={t('accounting.description')} error={form.fields.description}>{(p) => <Input {...p} value={v.description} maxLength={500} onChange={(e) => setV({ ...v, description: e.target.value })} />}</Field>
+        </div>
+        <div className="space-y-2">
+          <div className="hidden grid-cols-[1fr_7rem_7rem_12rem_2.25rem] gap-2 text-xs font-medium text-slate-500 sm:grid">
+            <span>{t('accounting.account')}</span><span>{t('accounting.dt')}</span><span>{t('accounting.ct')}</span><span>{t('accounting.counterparty')}</span><span />
+          </div>
+          {lines.map((l, i) => (
+            <div key={l.key} className="grid gap-2 sm:grid-cols-[1fr_7rem_7rem_12rem_2.25rem]">
+              <Select aria-label={`${t('accounting.account')} ${i + 1}`} value={l.accountId} onChange={(e) => setLine(l.key, { accountId: e.target.value })}>
+                <option value="">—</option>
+                {postable.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
+              </Select>
+              <Input aria-label={`${t('accounting.dt')} ${i + 1}`} inputMode="decimal" value={l.debit} onChange={(e) => setLine(l.key, { debit: e.target.value, ...(e.target.value && { credit: '' }) })} />
+              <Input aria-label={`${t('accounting.ct')} ${i + 1}`} inputMode="decimal" value={l.credit} onChange={(e) => setLine(l.key, { credit: e.target.value, ...(e.target.value && { debit: '' }) })} />
+              <RecordPicker value={l.company} onChange={(c) => setLine(l.key, { company: c })} search={searchCompanies} queryKey="companies-pick" placeholder={t('accounting.counterparty')} />
+              <Button variant="ghost" size="icon" aria-label={t('common.delete')} disabled={lines.length <= 2} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}><Trash2 className="h-4 w-4" /></Button>
+            </div>
+          ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setLines([...lines, emptyLine()])}><Plus className="h-4 w-4" />{t('accounting.addLine')}</Button>
+            <span className={`text-sm tabular-nums ${Math.round(dt * 100) === Math.round(ct * 100) ? 'text-slate-600' : 'font-medium text-red-600'}`}>
+              {t('accounting.dt')} {amount(dt) || '0'} · {t('accounting.ct')} {amount(ct) || '0'}
+            </span>
+          </div>
+          {form.fields.lines && <p className="text-sm text-red-600">{form.fields.lines}</p>}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- trial balance and account card
+function BalanceTab({ le }: { le: AccountingEntity }) {
+  const { t } = useTranslation();
+  const amount = useAmount();
+  const [range, setRange] = useState({ from: monthStart(), to: kyivToday() });
+  const [card, setCard] = useState<string | null>(null);
+  const q = useQuery({
+    queryKey: ['trial-balance', le.id, range], placeholderData: keepPreviousData, enabled: range.from <= range.to,
+    queryFn: () => api.get<TrialBalance>(`/accounting/trial-balance?legalEntityId=${le.id}&from=${range.from}&to=${range.to}`),
+  });
+  const cell = 'whitespace-nowrap px-3 py-2 text-right tabular-nums';
+  return (
+    <>
+      <div className="mb-4"><PeriodPicker from={range.from} to={range.to} onChange={(from, to) => setRange({ from, to })} /></div>
+      <Card>
+        {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error" className="m-4">{errorMessage(t, q.error)}</Alert> : !q.data.rows.length ? <EmptyState>{t('accounting.emptyBalance')}</EmptyState> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-3 py-2 font-medium" rowSpan={2}>{t('accounting.account')}</th>
+                  <th className="px-3 py-2 text-center font-medium" colSpan={2}>{t('accounting.opening')}</th>
+                  <th className="px-3 py-2 text-center font-medium" colSpan={2}>{t('accounting.turnover')}</th>
+                  <th className="px-3 py-2 text-center font-medium" colSpan={2}>{t('accounting.closing')}</th></tr>
+                <tr>{[0, 1, 2].map((i) => <th key={i} colSpan={2} className="p-0"><div className="grid grid-cols-2"><span className="px-3 py-1 text-right">{t('accounting.dt')}</span><span className="px-3 py-1 text-right">{t('accounting.ct')}</span></div></th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {q.data.rows.map((r) => (
+                  <tr key={r.accountId} className={r.isGroup ? 'bg-slate-50/60 font-medium' : 'hover:bg-slate-50'}>
+                    <td className="px-3 py-2" style={{ paddingLeft: `${0.75 + r.level * 1}rem` }}>
+                      <button type="button" className="text-left hover:text-brand-700 hover:underline" onClick={() => setCard(r.accountId)}>
+                        <span className="font-mono">{r.code}</span> <span className="text-slate-600">{r.name}</span>
+                      </button>
+                    </td>
+                    <td className={cell}>{amount(r.opening.debit)}</td><td className={cell}>{amount(r.opening.credit)}</td>
+                    <td className={cell}>{amount(r.turnover.debit)}</td><td className={cell}>{amount(r.turnover.credit)}</td>
+                    <td className={cell}>{amount(r.closing.debit)}</td><td className={cell}>{amount(r.closing.credit)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 font-semibold">
+                <tr>
+                  <td className="px-3 py-2">{t('accounting.total')}</td>
+                  <td className={cell}>{amount(q.data.totals.opening.debit)}</td><td className={cell}>{amount(q.data.totals.opening.credit)}</td>
+                  <td className={cell}>{amount(q.data.totals.turnover.debit)}</td><td className={cell}>{amount(q.data.totals.turnover.credit)}</td>
+                  <td className={cell}>{amount(q.data.totals.closing.debit)}</td><td className={cell}>{amount(q.data.totals.closing.credit)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </Card>
+      {card && <CardDialog le={le} accountId={card} from={range.from} to={range.to} onClose={() => setCard(null)} />}
+    </>
+  );
+}
+
+function CardDialog({ le, accountId, from, to, onClose }: { le: AccountingEntity; accountId: string; from: string; to: string; onClose: () => void }) {
+  const { t, i18n } = useTranslation();
+  const amount = useAmount();
+  const q = useQuery({ queryKey: ['account-card', le.id, accountId, from, to], queryFn: () => api.get<AccountCard>(`/accounting/account-card?legalEntityId=${le.id}&accountId=${accountId}&from=${from}&to=${to}`) });
+  const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short' });
+  const bal = (v: number) => (v === 0 ? '0' : `${amount(Math.abs(v))} ${v > 0 ? t('accounting.dt') : t('accounting.ct')}`);
+  return (
+    <Dialog open wide onOpenChange={(o) => !o && onClose()} title={q.data ? t('accounting.cardTitle', { code: q.data.account.code, name: q.data.account.name }) : t('accounting.card')}
+      footer={<Button onClick={onClose}>{t('common.close')}</Button>}>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error">{errorMessage(t, q.error)}</Alert> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-slate-500">
+              <tr><th className="py-2 pr-3">{t('accounting.date')}</th><th className="py-2 pr-3">№</th><th className="py-2 pr-3">{t('accounting.description')}</th><th className="py-2 pr-3">{t('accounting.contra')}</th>
+                <th className="py-2 pr-3 text-right">{t('accounting.dt')}</th><th className="py-2 pr-3 text-right">{t('accounting.ct')}</th><th className="py-2 text-right">{t('accounting.balance')}</th></tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              <tr className="text-slate-500"><td className="py-2" colSpan={6}>{t('accounting.opening')}</td><td className="py-2 text-right tabular-nums">{bal(q.data.opening)}</td></tr>
+              {q.data.items.map((i, n) => (
+                <tr key={`${i.entryId}-${n}`}>
+                  <td className="whitespace-nowrap py-2 pr-3">{date.format(new Date(i.date))}</td><td className="py-2 pr-3 tabular-nums">{i.number}</td>
+                  <td className="py-2 pr-3">{i.description}{i.company && <div className="text-xs text-slate-500">{i.company.name}</div>}</td>
+                  <td className="py-2 pr-3 font-mono text-xs">{i.contra.join(', ')}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{amount(i.debit)}</td><td className="py-2 pr-3 text-right tabular-nums">{amount(i.credit)}</td>
+                  <td className="whitespace-nowrap py-2 text-right tabular-nums">{bal(i.balance)}</td>
+                </tr>
+              ))}
+              <tr className="font-medium"><td className="py-2" colSpan={4}>{t('accounting.turnover')} / {t('accounting.closing')}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{amount(q.data.turnover.debit)}</td><td className="py-2 pr-3 text-right tabular-nums">{amount(q.data.turnover.credit)}</td>
+                <td className="whitespace-nowrap py-2 text-right tabular-nums">{bal(q.data.closing)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- chart of accounts
+function Chart({ le }: { le: AccountingEntity }) {
+  const { t } = useTranslation();
+  const { can } = useSession();
+  const q = useChart(le.id);
+  const [adding, setAdding] = useState<LedgerAccount | null>(null);
+  const level = (a: LedgerAccount) => (a.code.includes('.') ? 2 : a.code.length === 3 ? 1 : 0);
+  return (
+    <Card>
+      <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">{t('accounting.chartHint')}</p>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error" className="m-4">{errorMessage(t, q.error)}</Alert> : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {q.data.map((a) => (
+            <li key={a.id} className={`flex items-center justify-between gap-3 px-4 py-2 ${level(a) === 0 ? 'bg-slate-50/60 font-medium' : ''}`} style={{ paddingLeft: `${1 + level(a) * 1.25}rem` }}>
+              <span><span className="font-mono">{a.code}</span> {a.name} {!a.isActive && <Badge tone="amber">{t('accounting.inactive')}</Badge>}</span>
+              <span className="flex items-center gap-2">
+                <span className="hidden text-xs text-slate-500 sm:inline">{t(`accounting.kind_${a.kind}`)}</span>
+                {can('accounting.journal.manage') && !a.code.includes('.') && level(a) > 0 && (
+                  <Button variant="ghost" size="sm" onClick={() => setAdding(a)}><Plus className="h-4 w-4" />{t('accounting.subAccount')}</Button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && q.data && <SubAccountDialog le={le} parent={adding} chart={q.data} onClose={() => setAdding(null)} />}
+    </Card>
+  );
+}
+
+function SubAccountDialog({ le, parent, chart, onClose }: { le: AccountingEntity; parent: LedgerAccount; chart: LedgerAccount[]; onClose: () => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const next = useMemo(() => {
+    const used = chart.filter((a) => a.code.startsWith(`${parent.code}.`)).map((a) => Number(a.code.split('.')[1]));
+    return `${parent.code}.${(used.length ? Math.max(...used) : 0) + 1}`;
+  }, [chart, parent]);
+  const [v, setV] = useState({ code: next, name: '' });
+  const save = useMutation({
+    mutationFn: () => api.post(`/accounting/entities/${le.id}/accounts`, { parentId: parent.id, code: v.code, name: v.name }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['accounts', le.id] }); onClose(); },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={t('accounting.subAccountOf', { code: parent.code, name: parent.name })}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button type="submit" form="sub-form" loading={save.isPending}>{t('common.save')}</Button></>}>
+      <form id="sub-form" noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        {save.isError && <Alert tone="error">{errorMessage(t, save.error)}</Alert>}
+        {parent.hasEntries && <Alert tone="info">{t('accounting.parentHasEntries')}</Alert>}
+        <Field label={t('accounting.code')}>{(p) => <Input {...p} value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} className="font-mono" />}</Field>
+        <Field label={t('accounting.accountName')}>{(p) => <Input {...p} value={v.name} maxLength={200} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus placeholder={t('accounting.accountNamePlaceholder')} />}</Field>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- periods
+function Periods({ le }: { le: AccountingEntity }) {
+  const { t, i18n } = useTranslation();
+  const { can } = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ['periods', le.id], queryFn: () => api.get<FiscalPeriod[]>(`/accounting/entities/${le.id}/periods`) });
+  const set = useMutation({
+    mutationFn: (p: { month: string; status: 'open' | 'closed' }) => api.put<FiscalPeriod[]>('/accounting/periods', { legalEntityId: le.id, ...p }),
+    onSuccess: (data) => qc.setQueryData(['periods', le.id], data),
+    onError: (e) => toast(errorMessage(t, e)),
+  });
+  const monthName = (m: string) => new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(`${m}-15`));
+  const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+  return (
+    <Card>
+      <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">{t('accounting.periodsHint')}</p>
+      {q.isPending ? <Spinner /> : q.isError ? <Alert tone="error" className="m-4">{errorMessage(t, q.error)}</Alert> : (
+        <ul className="divide-y divide-slate-100">
+          {q.data.map((p) => (
+            <li key={p.month} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+              <div>
+                <span className="font-medium capitalize text-slate-900">{monthName(p.month)}</span>{' '}
+                {p.status === 'closed' ? <Badge tone="amber">{t('accounting.closed')}</Badge> : <Badge tone="green">{t('accounting.open')}</Badge>}
+                {p.closedAt && <div className="text-xs text-slate-500">{t('accounting.closedBy', { name: p.closedBy ?? '—', date: when.format(new Date(p.closedAt)) })}</div>}
+              </div>
+              {can('accounting.period.manage') && (
+                <Button variant="ghost" size="sm" loading={set.isPending && set.variables?.month === p.month}
+                  onClick={() => set.mutate({ month: p.month, status: p.status === 'closed' ? 'open' : 'closed' })}>
+                  {p.status === 'closed' ? <><LockOpen className="h-4 w-4" />{t('accounting.reopen')}</> : <><Lock className="h-4 w-4" />{t('accounting.close')}</>}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}

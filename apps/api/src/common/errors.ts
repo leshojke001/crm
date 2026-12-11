@@ -15,3 +15,10 @@ export const Errors = {
   conflict: (code = 'conflict') => new AppError(HttpStatus.CONFLICT, code),
   tooMany: (code = 'too_many_requests') => new AppError(HttpStatus.TOO_MANY_REQUESTS, code),
 };
+
+/** PostgreSQL error code of a failed query (drizzle wraps the driver error in .cause). */
+export function pgCode(e: unknown): string | undefined {
+  const err = e as { code?: unknown; cause?: { code?: unknown } };
+  const code = err?.cause?.code ?? err?.code;
+  return typeof code === 'string' ? code : undefined;
+}

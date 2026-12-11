@@ -4,7 +4,7 @@ import { and, count, desc, eq, gt, inArray, isNull, or, sql, type SQL } from 'dr
 import type { z } from 'zod';
 import { phoneTail, type callsQuerySchema, type clickToCallSchema, type phoneExtensionsSchema, type telephonyProviderSchema, type TelephonyProvider } from '@crm/shared';
 import { SecretBox } from '../../common/crypto';
-import { AppError, Errors } from '../../common/errors';
+import { AppError, Errors, pgCode } from '../../common/errors';
 import { currentMember } from '../../common/request-context';
 import { hashToken } from '../../common/tokens';
 import { ENV, type Env } from '../../config/env';
@@ -108,8 +108,8 @@ export class TelephonyService {
     // free the lines first, so that two employees can swap them
     if (set.length) await tx.delete(phoneExtensions).where(inArray(phoneExtensions.memberId, set.map((i) => i.memberId)));
     for (const i of set) {
-      await tx.insert(phoneExtensions).values({ tenantId: me.tenantId, memberId: i.memberId, extension: i.extension! }).catch((e: { code?: string }) => {
-        throw e.code === '23505' ? Errors.badRequest('extension_duplicate') : e.code === '23503' ? Errors.badRequest('member_not_found') : e;
+      await tx.insert(phoneExtensions).values({ tenantId: me.tenantId, memberId: i.memberId, extension: i.extension! }).catch((e: unknown) => {
+        throw pgCode(e) === '23505' ? Errors.badRequest('extension_duplicate') : pgCode(e) === '23503' ? Errors.badRequest('member_not_found') : e;
       });
     }
     await this.audit.record({ action: 'telephony.extensions', entityType: 'telephony_provider', changes: { count: set.length } });

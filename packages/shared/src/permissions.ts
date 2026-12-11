@@ -52,6 +52,9 @@ export const PERMISSIONS = {
   'integration.carrier.manage': { module: 'integrations' },
   'integration.telephony.manage': { module: 'integrations' },
   'automation.rule.manage': { module: 'tasks' },
+  'accounting.journal.read': { module: 'accounting' },
+  'accounting.journal.manage': { module: 'accounting' },
+  'accounting.period.manage': { module: 'accounting' },
 } as const satisfies Record<string, { module: string; scoped?: boolean }>;
 
 export type PermissionCode = keyof typeof PERMISSIONS;

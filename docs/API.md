@@ -297,6 +297,24 @@ yes/no, 1/0`; теги через запятую; `owner` — e-mail или им
 | PATCH | `/automation-rules/:id` | 🏢 (`automation.rule.manage`) | Любые поля; включение сбрасывает `lastError`. |
 | DELETE | `/automation-rules/:id` | 🏢 (`automation.rule.manage`) | Созданные задачи остаются. |
 
+## Бухучёт
+
+| Метод | Путь | Доступ | Описание |
+|---|---|---|---|
+| GET | `/accounting/entities` | 🏢 (`accounting.journal.read`) | Юрлица и включён ли учёт. |
+| POST | `/accounting/entities/:id/enable` | 🏢 (`accounting.journal.manage`) | Создать план счетов из шаблона страны (`accounting_enabled`, `coa_template_missing`). |
+| GET | `/accounting/entities/:id/accounts` | 🏢 (`accounting.journal.read`) | План счетов: `{id, code, name, parentId, kind, isPostable, isSystem, isActive, hasEntries}`. |
+| POST | `/accounting/entities/:id/accounts` | 🏢 (`accounting.journal.manage`) | Субсчёт `{parentId, code: '311.1', name}` (`account_code_invalid`, `account_code_taken`, `account_has_entries`). |
+| PATCH | `/accounting/accounts/:id` | 🏢 (`accounting.journal.manage`) | `{name?, isActive?}`; название счетов шаблона не меняется (`account_system`). |
+| GET | `/accounting/journal?legalEntityId=&from=&to=&accountId=&page=&limit=` | 🏢 (`accounting.journal.read`) | Операции со строками. |
+| POST | `/accounting/journal` | 🏢 (`accounting.journal.manage`) | `{legalEntityId, date, description, lines: [{accountId, debit, credit, companyId?, memo?}]}` — Дт = Кт (`entry_unbalanced`, `account_not_postable`, `period_closed`). |
+| GET | `/accounting/journal/:id` | 🏢 (`accounting.journal.read`) | |
+| POST | `/accounting/journal/:id/reverse` | 🏢 (`accounting.journal.manage`) | Сторно `{date?}` (по умолчанию сегодня): `entry_reversed`, `entry_is_reversal`, `period_closed`. |
+| GET | `/accounting/trial-balance?legalEntityId=&from=&to=` | 🏢 (`accounting.journal.read`) | Оборотно-сальдовая ведомость: `rows[{code, name, isGroup, opening, turnover, closing}]` (`{debit, credit}`), `totals`. |
+| GET | `/accounting/account-card?legalEntityId=&accountId=&from=&to=` | 🏢 (`accounting.journal.read`) | Карточка счёта: `opening`, `items[{date, number, description, contra, debit, credit, balance}]`, `closing` (знак: + Дт, − Кт). |
+| GET | `/accounting/entities/:id/periods` | 🏢 (`accounting.journal.read`) | Месяцы и их статус. |
+| PUT | `/accounting/periods` | 🏢 (`accounting.period.manage`) | `{legalEntityId, month: 'YYYY-MM', status: open\|closed}`. |
+
 ## Заказы и возвраты
 
 Права: `sales.order.read`, `sales.order.manage` (создание, изменение, подтверждение, выполнение, отмена),

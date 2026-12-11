@@ -1064,3 +1064,65 @@ export const automationRules = app.table('automation_rules', {
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 }, pk);
+
+// ---------------------------------------------------------------- accounting (0017)
+export const coaTemplates = platform.table('coa_templates', {
+  countryCode: char('country_code', { length: 2 }).notNull(),
+  code: text('code').notNull(),
+  parentCode: text('parent_code'),
+  kind: text('kind').$type<'active' | 'passive' | 'active_passive' | 'off_balance'>().notNull(),
+  name: jsonb('name').$type<{ uk: string; en: string }>().notNull(),
+}, (t) => [primaryKey({ columns: [t.countryCode, t.code] })]);
+
+export const accounts = app.table('accounts', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  code: text('code').notNull(),
+  name: text('name').notNull(),
+  nameEn: text('name_en'),
+  parentId: uuid('parent_id'),
+  kind: text('kind').$type<'active' | 'passive' | 'active_passive' | 'off_balance'>().notNull(),
+  isPostable: boolean('is_postable').notNull().default(true),
+  isSystem: boolean('is_system').notNull().default(false),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+}, pk);
+
+export const fiscalPeriods = app.table('fiscal_periods', {
+  tenantId: uuid('tenant_id').notNull(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  periodMonth: date('period_month', { mode: 'string' }).notNull(),
+  status: text('status').$type<'open' | 'closed'>().notNull().default('open'),
+  closedBy: uuid('closed_by'),
+  closedAt: ts('closed_at'),
+}, (t) => [primaryKey({ columns: [t.tenantId, t.legalEntityId, t.periodMonth] })]);
+
+export const journalEntries = app.table('journal_entries', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  number: integer('number').notNull(),
+  entryDate: date('entry_date', { mode: 'string' }).notNull(),
+  description: text('description').notNull(),
+  sourceType: text('source_type').notNull().default('manual'),
+  sourceId: uuid('source_id'),
+  status: text('status').$type<'posted' | 'reversed'>().notNull().default('posted'),
+  reversalOfId: uuid('reversal_of_id'),
+  total: numeric('total', { precision: 19, scale: 2, mode: 'number' }).notNull(),
+  createdBy: uuid('created_by'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, pk);
+
+export const journalLines = app.table('journal_lines', {
+  tenantId: uuid('tenant_id').notNull(),
+  id: uuid('id').notNull().defaultRandom(),
+  entryId: uuid('entry_id').notNull(),
+  legalEntityId: uuid('legal_entity_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  debit: numeric('debit', { precision: 19, scale: 2, mode: 'number' }).notNull().default(0),
+  credit: numeric('credit', { precision: 19, scale: 2, mode: 'number' }).notNull().default(0),
+  companyId: uuid('company_id'),
+  memo: text('memo'),
+}, pk);
